@@ -50,15 +50,18 @@ describe('画面', () => {
   it('ホームにカードが並び、名前はテキストのまま', () => {
     const el = homeScreen(() => {})
     const titles = [...el.querySelectorAll('.card-title')].map((x) => x.textContent)
-    expect(titles).toEqual(['リレー', '写真', '投稿', 'お気に入り', 'ブロック'])
+    expect(titles).toEqual(['リレー', '写真', '投稿'])
     expect(el.querySelector('a.profile')!.getAttribute('href')).toBe('#/profile')
     const sections = [...el.querySelectorAll('.card-section')].map((x) => x.textContent)
-    expect(sections).toEqual(['読み・書き', 'メッセージの受信用', 'インデクサー'])
+    // リレーのカードは読み・書きの欄だけ（ほかの欄は要約と、リレーの画面で見る）
+    expect(sections).toEqual(['読み・書き'])
     expect(el.querySelector('.profile-name')!.textContent).toBe('<b>SHOHEI</b>')
     expect(el.querySelector('b')).toBeNull()
     const summaries = [...el.querySelectorAll('.card-summary')].map((x) => x.textContent)
-    expect(summaries).toEqual(['読み 2・書き 1・受信用 2', '1枚', '2件', '', ''])
-    expect(el.textContent).toContain('relay.us.whitenoise.chat')
+    expect(summaries).toEqual(['読み 2・書き 1・受信用 2', '1枚', '2件'])
+    // 受信用のリレーはカードには出さない（読み・書きの欄だけ）
+    expect(el.textContent).toContain('relay.damus.io')
+    expect(el.textContent).not.toContain('relay.us.whitenoise.chat')
   })
 
   it('編集の画面は変更がなければ保存を押せない', () => {
@@ -67,10 +70,10 @@ describe('画面', () => {
     expect(save.disabled).toBe(true)
     const labels = [...el.querySelectorAll('.section-label')].map((x) => x.textContent)
     expect(labels).toEqual(['読み・書き', 'メッセージの受信用', '検索', 'インデクサー'])
-    // 2 + 2 + 0 と、インデクサー5（表示だけ、外すボタンなし）
-    expect(el.querySelectorAll('.edit-row:not(.readonly)').length).toBe(4)
-    expect(el.querySelectorAll('.edit-row.readonly').length).toBe(5)
-    expect(el.querySelectorAll('.edit-row.readonly .minus').length).toBe(0)
+    // 2 + 2 + 0 と、インデクサー5（この端末だけ。外せる）
+    expect(el.querySelectorAll('.edit-row').length).toBe(9)
+    expect(el.querySelectorAll('.edit-row .minus').length).toBe(9)
+    expect(el.querySelectorAll('.edit-row.readonly').length).toBe(0)
   })
 
   it('投稿の画面は本文をテキストで出し、依頼済みの印を付ける', () => {

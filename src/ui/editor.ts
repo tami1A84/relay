@@ -1,6 +1,6 @@
 // リストの編集（pattern.editor, flow.publish）。保存は「保存」を押したときだけ。
 // リレーの画面（#/relays）は、読み・書き（10002）、メッセージの受信用（10050）、検索（10007）の欄と、
-// 編集しないインデクサーの欄を1画面にまとめる。お気に入りとブロックは単独の画面。
+// インデクサーの欄を1画面にまとめる。
 
 import type { Event } from 'nostr-tools'
 import { append, button, h } from '../lib/dom'
@@ -8,7 +8,7 @@ import { fullTime, relayLabel, relayUrl } from '../lib/format'
 import { check, healthOf, infoOf } from '../lib/health'
 import { icon } from '../lib/icons'
 import { listMeta, markLabel, parseList, sameEntries, type Entry, type ListKind } from '../lib/lists'
-import { AGGREGATORS, DEFAULT_INBOX } from '../lib/relays'
+import { DEFAULT_INBOX, indexers, saveIndexers } from '../lib/relays'
 import { ConflictError, saveList, state } from '../lib/store'
 import { confirmSheet, copy, errorSheet, openMenu, openSheet, statusView, toast, topbar } from './common'
 import { isUserCancel } from './signin'
@@ -34,20 +34,30 @@ function draftOf(kind: ListKind): Draft {
 
 const isDirty = (d: Draft) => !sameEntries(d.entries, parseList(d.kind, d.base))
 
+/** インデクサーの下書き（この端末の一覧。「保存」を押すまで保存しない）。 */
+let indexerDraft: string[] | null = null
+const indexerDrafts = (): string[] => (indexerDraft ??= [...indexers()])
+const indexersDirty = () => indexerDraft !== null && !sameUrls(indexerDraft, indexers())
+const sameUrls = (a: string[], b: string[]) => a.length === b.length && a.every((u, i) => u === b[i])
+
 export function editorScreen(
   opts: { kinds: ListKind[]; title: string; indexers?: boolean },
   rerender: () => void,
 ): HTMLElement {
   const ds = opts.kinds.map(draftOf)
   const many = ds.length > 1
-  check([...ds.flatMap((d) => d.entries.map((e) => e.url)), ...(opts.indexers ? AGGREGATORS : [])])
+  check([...ds.flatMap((d) => d.entries.map((e) => e.url)), ...(opts.indexers ? indexerDrafts() : [])])
 
-  const save = button({ class: 'pill primary-pill', disabled: !ds.some(isDirty) }, '保存')
+  const save = button({ class: 'pill primary-pill', disabled: !ds.some(isDirty) && !(opts.indexers && indexersDirty()) }, '保存')
   save.addEventListener('click', async () => {
     const dirty = ds.filter(isDirty)
     const emptied = dirty.filter((d) => !d.entries.length)
-    if (emptied.length) {
-      const names = emptied.map((d) => (many ? `「${listMeta(d.kind)!.section}」` : '')).join('')
+    const idxEmptied = !!opts.indexers && indexersDirty() && !indexerDrafts().length
+    if (emptied.length || idxEmptied) {
+      const names = [
+        ...emptied.map((d) => (many ? `「${listMeta(d.kind)!.section}」` : '')),
+        ...(idxEmptied ? ['「インデクサー」'] : []),
+      ].join('')
       if (!(await confirmSheet(null, `${names}すべて削除して保存`))) return
     }
     save.disabled = true
@@ -59,6 +69,11 @@ export function editorScreen(
         const n = await saveList(d.kind, d.entries, d.base)
         if (!n) throw new Error('not saved')
         drafts.delete(d.kind)
+        saved++
+      }
+      if (opts.indexers && indexersDirty()) {
+        saveIndexers(indexerDrafts())
+        indexerDraft = null
         saved++
       }
       toast('保存しました')
@@ -85,7 +100,7 @@ export function editorScreen(
       'main',
       { class: 'editor-main' },
       ds.map((d) => section(d, many, rerender)),
-      opts.indexers ? indexerSection() : null,
+      opts.indexers ? indexerSection(rerender) : null,
       newest ? h('p', { class: 'footnote' }, `最終更新 ${fullTime(newest)}`) : null,
     ),
   )
@@ -141,27 +156,62 @@ function section(d: Draft, labeled: boolean, rerender: () => void): HTMLElement 
   )
 }
 
-/** インデクサー：このアプリがプロフィールとリストを探しに行くリレー。編集も公開もしない（flow.publish）。 */
-function indexerSection(): HTMLElement {
+/**
+ * インデクサー：このアプリがプロフィールとリストを探しに行くリレー。この端末だけに保存する（flow.publish）。
+ * 公開はしない（ほかのアプリに見せるリストには入れない）。
+ */
+function indexerSection(rerender: () => void): HTMLElement {
+  const list = indexerDrafts()
+  const input = h('input', {
+    class: 'field mono',
+    type: 'url',
+    inputmode: 'url',
+    autocapitalize: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'done',
+    placeholder: 'wss://',
+    'aria-label': 'インデクサーに足すリレーのURL',
+  })
+  const error = h('p', { class: 'field-error', role: 'alert' })
+  const add = (raw: string) => {
+    const url = relayUrl(raw)
+    if (!url) return void (error.textContent = 'wss:// で始まるURLを入れてください。')
+    if (list.includes(url)) return void (error.textContent = 'すでに入っています。')
+    list.push(url)
+    check([url])
+    rerender()
+  }
+  const form = h('form', { class: 'add-form' }, input, button({ type: 'submit', class: 'pill' }, '追加'))
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault()
+    add(input.value)
+  })
+  const rows = list.map((url, i) =>
+    h(
+      'li',
+      { class: 'edit-row' },
+      button(
+        {
+          class: 'round minus',
+          'aria-label': `${relayLabel(url)}を外す`,
+          onclick: () => (list.splice(i, 1), rerender()),
+        },
+        icon('minus'),
+      ),
+      button(
+        { class: 'edit-main', onclick: () => relaySheet(url) },
+        h('span', { class: 'relay-url mono' }, relayLabel(url)),
+        statusView(url),
+      ),
+    ),
+  )
   return h(
     'section',
     { class: 'editor-section', 'aria-label': 'インデクサー' },
     h('h2', { class: 'section-label' }, 'インデクサー'),
-    h(
-      'ul',
-      { class: 'group' },
-      AGGREGATORS.map((url) =>
-        h(
-          'li',
-          { class: 'edit-row readonly' },
-          button(
-            { class: 'edit-main', onclick: () => relaySheet(url) },
-            h('span', { class: 'relay-url mono' }, relayLabel(url)),
-            statusView(url),
-          ),
-        ),
-      ),
-    ),
+    h('div', { class: 'group' }, rows.length ? h('ul', {}, rows) : null, form),
+    error,
   )
 }
 
@@ -228,4 +278,5 @@ export function relaySheet(url: string) {
 
 export function clearDrafts() {
   drafts.clear()
+  indexerDraft = null
 }

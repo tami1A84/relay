@@ -3,31 +3,26 @@
 
 import { relayUrl } from './format'
 
-export type ListKind = 10002 | 10050 | 10007 | 10012 | 10006
+export type ListKind = 10002 | 10050 | 10007
 
 export interface ListMeta {
   kind: ListKind
   title: string
-  /** リレーの画面の中の欄の見出し（10002・10050・10007）。 */
+  /** リレーの画面の中の欄の見出し。 */
   section?: string
   /** リレーを表すタグの名前。 */
   tag: 'r' | 'relay'
-  icon: 'arrows' | 'bubble' | 'search' | 'star' | 'block'
+  icon: 'arrows' | 'bubble' | 'search'
 }
 
 export const LISTS: ListMeta[] = [
   { kind: 10002, title: 'リレー', section: '読み・書き', tag: 'r', icon: 'arrows' },
   { kind: 10050, title: 'メッセージ', section: 'メッセージの受信用', tag: 'relay', icon: 'bubble' },
   { kind: 10007, title: '検索', section: '検索', tag: 'relay', icon: 'search' },
-  { kind: 10012, title: 'お気に入り', tag: 'relay', icon: 'star' },
-  { kind: 10006, title: 'ブロック', tag: 'relay', icon: 'block' },
 ]
 
 /** リレーの画面（#/relays）にまとめるリスト。順も画面の順。 */
 export const RELAY_SCREEN: ListKind[] = [10002, 10050, 10007]
-
-/** ホームに単独のカードを持つリスト。 */
-export const OWN_CARDS: ListKind[] = [10012, 10006]
 
 export function listMeta(kind: number): ListMeta | undefined {
   return LISTS.find((l) => l.kind === kind)
