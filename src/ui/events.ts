@@ -131,50 +131,9 @@ export function eventsScreen(which: 'photos' | 'notes', rerender: () => void): H
     'div',
     { class: `screen events${selecting ? ' selecting' : ''}` },
     topbar({ back: true, title: which === 'photos' ? '写真' : '投稿', right: list.length ? toggleSelect : null }),
-    h('main', { class: 'events-main' }, search, list.length ? body : null, search ? empty : null, more, which === 'photos' && list.length ? photoSources(list) : null),
+    h('main', { class: 'events-main' }, search, list.length ? body : null, search ? empty : null, more),
     bar,
   )
-}
-
-/**
- * 写真の出どころ（flow.delete）：写真が見つかったリレーと、許可リストの Blossom サーバー。
- * リレーは見つかった写真の数の多い順。サーバーは許可リストの順、それぞれ写真の数。
- */
-function photoSources(list: Found[]): HTMLElement {
-  const relays = new Map<string, number>()
-  const servers = new Map<string, number>(state.blossomServers.map((o) => [o, 0]))
-  for (const f of list) {
-    for (const r of f.relays) relays.set(r, (relays.get(r) ?? 0) + 1)
-    const origins = new Set(blossomUrls(f.event, state.blossomServers).map((u) => new URL(u).origin))
-    for (const o of origins) servers.set(o, (servers.get(o) ?? 0) + 1)
-  }
-  const relayRows = [...relays].sort((a, b) => b[1] - a[1])
-  return h(
-    'section',
-    { class: 'sources', 'aria-label': '写真の出どころ' },
-    h('h3', { class: 'section-label' }, `見つかったリレー ${relayRows.length}`),
-    relayRows.length
-      ? h(
-          'ul',
-          { class: 'found-list' },
-          relayRows.map(([r, n]) => h('li', { class: 'source-row' }, h('span', {}, relayLabel(r)), countView(n))),
-        )
-      : h('p', { class: 'footnote' }, '未設定'),
-    h('h3', { class: 'section-label' }, `Blossom サーバー ${servers.size}`),
-    servers.size
-      ? h(
-          'ul',
-          { class: 'found-list' },
-          [...servers].map(([o, n]) =>
-            h('li', { class: 'source-row' }, h('span', {}, o.replace(/^https:\/\//, '')), countView(n)),
-          ),
-        )
-      : h('p', { class: 'footnote' }, '未設定'),
-  )
-}
-
-function countView(n: number): HTMLElement {
-  return h('span', { class: 'source-count' }, n ? `${n}枚` : 'なし')
 }
 
 function deletedBadge(f: Found) {
@@ -231,6 +190,7 @@ function noteRow(f: Found, selecting: boolean, pick: (f: Found) => void): HTMLEl
 function detailSheet(f: Found, rerender: () => void) {
   const s = openSheet({ title: fullTime(f.event.created_at) })
   const urls = blossomUrls(f.event, state.blossomServers)
+  const servers = [...new Set(urls.map((u) => new URL(u).origin))]
   const text = f.event.kind === 20 ? f.event.content : textWithoutImages(f.event)
   append(s.body, [
     urls.length
@@ -243,6 +203,14 @@ function detailSheet(f: Found, rerender: () => void) {
     text ? h('p', { class: 'detail-text' }, cleanBody(text)) : null,
     h('h3', { class: 'section-label' }, `見つかったリレー ${f.relays.length}`),
     h('ul', { class: 'found-list' }, f.relays.map((r) => h('li', { class: 'mono' }, relayLabel(r)))),
+    servers.length
+      ? h(
+          'div',
+          {},
+          h('h3', { class: 'section-label' }, `Blossom サーバー ${servers.length}`),
+          h('ul', { class: 'found-list' }, servers.map((o) => h('li', { class: 'mono' }, o.replace(/^https:\/\//, '')))),
+        )
+      : null,
     state.deleted.has(f.event.id) ? h('p', { class: 'footnote' }, '削除を依頼済みです。') : null,
     button(
       { class: 'secondary', onclick: () => void copy(`nostr:${nip19.neventEncode({ id: f.event.id, relays: f.relays.slice(0, 2), author: f.event.pubkey, kind: f.event.kind })}`) },

@@ -98,15 +98,6 @@ describe('画面', () => {
     expect(save.disabled).toBe(false)
   })
 
-  it('写真の画面は、見つかったリレーと Blossom サーバーを出す', () => {
-    const el = eventsScreen('photos', () => {})
-    const sources = el.querySelector('.sources')!
-    const labels = [...sources.querySelectorAll('.section-label')].map((x) => x.textContent)
-    expect(labels).toEqual(['見つかったリレー 1', 'Blossom サーバー 1'])
-    const rows = [...sources.querySelectorAll('.source-row')].map((x) => x.textContent)
-    expect(rows).toEqual(['yabu.me1枚', 'blossom.example1枚'])
-  })
-
   it('投稿の検索は、打った語で手元の一覧を絞り込む', async () => {
     const el = eventsScreen('notes', () => {})
     document.body.append(el)
