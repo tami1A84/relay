@@ -1,6 +1,6 @@
 // リストの編集（pattern.editor, flow.publish）。保存は「保存」を押したときだけ。
 // リレーの画面（#/relays）は、読み・書き（10002）、メッセージの受信用（10050）、検索（10007）の欄と、
-// 編集しないインデクサーの欄を1画面にまとめる。お気に入りとブロックは単独の画面。
+// インデクサーの欄を1画面にまとめる。
 
 import type { Event } from 'nostr-tools'
 import { append, button, h } from '../lib/dom'

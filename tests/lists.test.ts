@@ -31,12 +31,12 @@ describe('parseList', () => {
 
 describe('buildListTags', () => {
   it('知らないタグを残して、リレーだけ差し替える', () => {
-    const base = ev(10012, [
+    const base = ev(10050, [
       ['relay', 'wss://old.example'],
       ['a', '30002:abc:fav'],
       ['client', 'x'],
     ])
-    const tags = buildListTags(10012, [{ url: 'wss://new.example', read: true, write: true }], base)
+    const tags = buildListTags(10050, [{ url: 'wss://new.example', read: true, write: true }], base)
     expect(tags).toEqual([
       ['relay', 'wss://new.example'],
       ['a', '30002:abc:fav'],
