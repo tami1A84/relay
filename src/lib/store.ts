@@ -2,7 +2,7 @@
 // 書き込みは saveList と requestDeletion だけ。どちらもユーザーが押したときにだけ呼ばれる。
 
 import type { Event } from 'nostr-tools'
-import { isPhoto } from './format'
+import { isPhoto, mergeProfile } from './format'
 import { sign } from './keys'
 import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type ListKind } from './lists'
 import {
@@ -20,6 +20,8 @@ import {
 export interface State {
   me: string | null
   profile: Profile | null
+  /** 自分の kind:0（編集の元。知らない項目を残すため）。 */
+  profileEvent: Event | null
   /** undefined：まだ読んでいない、null：見つからなかった。 */
   lists: Map<ListKind, Event | null>
   events: Map<string, Found>
@@ -34,6 +36,7 @@ export interface State {
 export const state: State = {
   me: null,
   profile: null,
+  profileEvent: null,
   lists: new Map(),
   events: new Map(),
   deleted: new Set(),
@@ -65,6 +68,7 @@ const MAX_CACHED_EVENTS = 200
 
 interface Cache {
   profile: Profile | null
+  profileEvent?: Event | null
   lists: Record<string, Event | null>
   events: Found[]
   deleted: string[]
@@ -75,6 +79,7 @@ function saveCache() {
   const events = sortedEvents().slice(0, MAX_CACHED_EVENTS)
   const c: Cache = {
     profile: state.profile,
+    profileEvent: state.profileEvent,
     lists: Object.fromEntries([...state.lists].map(([k, v]) => [String(k), v])),
     events,
     deleted: [...state.deleted],
@@ -92,6 +97,7 @@ export function start(pubkey: string) {
     const c = JSON.parse(localStorage.getItem(cacheKey(pubkey)) ?? 'null') as Cache | null
     if (c) {
       state.profile = c.profile
+      state.profileEvent = c.profileEvent ?? null
       for (const [k, v] of Object.entries(c.lists ?? {})) state.lists.set(Number(k) as ListKind, v)
       for (const f of c.events ?? []) state.events.set(f.event.id, f)
       state.deleted = new Set(c.deleted ?? [])
@@ -107,6 +113,7 @@ export function forget(pubkey: string) {
   localStorage.removeItem(cacheKey(pubkey))
   state.me = null
   state.profile = null
+  state.profileEvent = null
   state.lists.clear()
   state.events.clear()
   state.deleted.clear()
@@ -133,6 +140,7 @@ function allNip65(): string[] {
 export function allListedRelays(): string[] {
   const out = new Set<string>()
   for (const l of LISTS) for (const e of entriesOf(l.kind)) out.add(e.url)
+  for (const u of AGGREGATORS) out.add(u)
   return [...out]
 }
 
@@ -145,7 +153,8 @@ export async function refreshLists() {
     const got = await fetchReplaceables(me, [0, ...LISTS.map((l) => l.kind)], outbox())
     if (state.me !== me) return
     const kind0 = got.get(0)
-    if (kind0) {
+    if (kind0 && (!state.profileEvent || kind0.created_at >= state.profileEvent.created_at)) {
+      state.profileEvent = kind0
       const p = cleanProfile(kind0.content)
       p.nip05Verified = state.profile?.nip05 === p.nip05 ? state.profile?.nip05Verified : false
       state.profile = p
@@ -254,6 +263,49 @@ export async function saveList(kind: ListKind, entries: Entry[], startedFrom: Ev
     changed()
   }
   return ok.length
+}
+
+/**
+ * プロフィール（kind:0）を保存する（flow.profile）。保存の直前に最新を取り直し、
+ * 編集を始めたときより新しい版があれば上書きしない。知らない項目とタグは残す。
+ */
+export async function saveProfile(fields: Record<string, string>, startedFrom: Event | null): Promise<number> {
+  const me = state.me
+  if (!me) throw new Error('no key')
+  const latest = await fetchReplaceable(me, 0, outbox())
+  if (latest && latest.id !== startedFrom?.id && latest.created_at >= (startedFrom?.created_at ?? 0)) {
+    applyProfile(latest)
+    throw new ConflictError()
+  }
+  const base = latest ?? startedFrom
+  const now = Math.floor(Date.now() / 1000)
+  const event = await sign({
+    kind: 0,
+    created_at: Math.max(now, (base?.created_at ?? 0) + 1),
+    content: mergeProfile(base?.content ?? '', fields),
+    tags: base?.tags ?? [],
+  })
+  const ok = await publish([...AGGREGATORS, ...outbox()], event)
+  if (ok.length) applyProfile(event)
+  return ok.length
+}
+
+function applyProfile(e: Event) {
+  const me = state.me
+  state.profileEvent = e
+  const p = cleanProfile(e.content)
+  p.nip05Verified = state.profile?.nip05 === p.nip05 ? state.profile?.nip05Verified : false
+  state.profile = p
+  if (me && p.nip05)
+    void verifyNip05(me, p.nip05).then((ok) => {
+      if (state.me === me && state.profile) {
+        state.profile.nip05Verified = ok
+        saveCache()
+        changed()
+      }
+    })
+  saveCache()
+  changed()
 }
 
 /** 削除を依頼する（flow.delete）。返り値は OK true を返したリレーの数。 */

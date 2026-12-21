@@ -13,6 +13,7 @@ vi.mock('../src/lib/health', async (orig) => {
 import { editorScreen } from '../src/ui/editor'
 import { eventsScreen } from '../src/ui/events'
 import { homeScreen } from '../src/ui/home'
+import { profileScreen } from '../src/ui/profile'
 import { state } from '../src/lib/store'
 
 const me = 'a'.repeat(64)
@@ -32,6 +33,7 @@ beforeEach(() => {
   state.lists.set(10002, ev(10002, [['r', 'wss://yabu.me'], ['r', 'wss://relay.damus.io', 'read']]))
   state.lists.set(10050, ev(10050, [['relay', 'wss://relay.us.whitenoise.chat'], ['relay', 'wss://relay.eu.whitenoise.chat']]))
   state.lists.set(10007, null)
+  state.profileEvent = ev(0, [['alt', 'x']], JSON.stringify({ name: 'shohei', about: 'hi', lud16: 'a@b.co', custom: 1 }))
   const photo = ev(1, [], 'きょう https://img.example/p.jpg', 1700000100)
   photo.id = 'b'.repeat(64)
   const note = ev(1, [], '<script>x</script>こんにちは', 1700000200)
@@ -47,19 +49,27 @@ describe('画面', () => {
   it('ホームにカードが並び、名前はテキストのまま', () => {
     const el = homeScreen(() => {})
     const titles = [...el.querySelectorAll('.card-title')].map((x) => x.textContent)
-    expect(titles).toEqual(['リレー', 'メッセージ', '写真', '投稿', '検索', 'お気に入り', 'ブロック'])
+    expect(titles).toEqual(['リレー', '写真', '投稿', 'お気に入り', 'ブロック'])
+    expect(el.querySelector('a.profile')!.getAttribute('href')).toBe('#/profile')
+    const sections = [...el.querySelectorAll('.card-section')].map((x) => x.textContent)
+    expect(sections).toEqual(['読み・書き', 'メッセージの受信用', 'インデクサー'])
     expect(el.querySelector('.profile-name')!.textContent).toBe('<b>SHOHEI</b>')
     expect(el.querySelector('b')).toBeNull()
     const summaries = [...el.querySelectorAll('.card-summary')].map((x) => x.textContent)
-    expect(summaries).toEqual(['読み 2・書き 1', '受信用 2', '1枚', '2件', '未設定', '', ''])
+    expect(summaries).toEqual(['読み 2・書き 1・受信用 2', '1枚', '2件', '', ''])
     expect(el.textContent).toContain('relay.us.whitenoise.chat')
   })
 
   it('編集の画面は変更がなければ保存を押せない', () => {
-    const el = editorScreen(10050, () => {})
+    const el = editorScreen({ kinds: [10002, 10050, 10007], title: 'リレー', indexers: true }, () => {})
     const save = [...el.querySelectorAll('button')].find((b) => b.textContent === '保存')!
     expect(save.disabled).toBe(true)
-    expect(el.querySelectorAll('.edit-row').length).toBe(2)
+    const labels = [...el.querySelectorAll('.section-label')].map((x) => x.textContent)
+    expect(labels).toEqual(['読み・書き', 'メッセージの受信用', '検索', 'インデクサー'])
+    // 2 + 2 + 0 と、インデクサー5（表示だけ、外すボタンなし）
+    expect(el.querySelectorAll('.edit-row:not(.readonly)').length).toBe(4)
+    expect(el.querySelectorAll('.edit-row.readonly').length).toBe(5)
+    expect(el.querySelectorAll('.edit-row.readonly .minus').length).toBe(0)
   })
 
   it('投稿の画面は本文をテキストで出し、依頼済みの印を付ける', () => {
@@ -68,5 +78,19 @@ describe('画面', () => {
     expect(el.textContent).toContain('<script>x</script>こんにちは')
     expect(el.textContent).toContain('依頼済み')
     expect(el.querySelector('.selectbar')).toBeNull()
+  })
+
+  it('プロフィールの編集は元の値を入れ、変えるまで保存を押せない', () => {
+    const el = profileScreen(() => {})
+    const v = (k: string) => (el.querySelector(`[data-key="${k}"]`) as HTMLInputElement).value
+    expect(v('name')).toBe('shohei')
+    expect(v('about')).toBe('hi')
+    expect(v('lud16')).toBe('a@b.co')
+    const save = [...el.querySelectorAll('button')].find((b) => b.textContent === '保存')!
+    expect(save.disabled).toBe(true)
+    const input = el.querySelector('[data-key="display_name"]') as HTMLInputElement
+    input.value = 'SHOHEI'
+    input.dispatchEvent(new Event('input'))
+    expect(save.disabled).toBe(false)
   })
 })
