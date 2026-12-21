@@ -5,19 +5,33 @@ import { NosskeyManager, type NostrKeyInfo } from 'nosskey-sdk'
 import type { Event, EventTemplate } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
 
+/** 本番のドメイン（オーナーの決定、2026-12-21）。www とドメインそのもので同じパスキーを使う。 */
+export const PRODUCTION_DOMAIN = 'arelay.xyz'
+
 /**
  * パスキーを作ってよい場所。relay-beta-one-20.vercel.app は実機テストの場所（オーナーの指定、2026-12-21）。
- * 本番のドメインはオーナーが決め、ビルドの環境変数 VITE_PASSKEY_HOSTS（カンマ区切り）でも足せる。
+ * ビルドの環境変数 VITE_PASSKEY_HOSTS（カンマ区切り）でも足せる。
  * ドメインが変わるとパスキーは引き継げない。
  */
 export const PASSKEY_HOSTS = [
   'localhost',
+  PRODUCTION_DOMAIN,
+  `www.${PRODUCTION_DOMAIN}`,
   'relay-beta-one-20.vercel.app',
   ...String(import.meta.env.VITE_PASSKEY_HOSTS ?? '')
     .split(',')
     .map((s: string) => s.trim().toLowerCase())
     .filter(Boolean),
 ]
+
+/**
+ * パスキーの rpId。本番は www でもドメインそのものでも arelay.xyz にそろえ、どちらから開いても同じパスキーを使う。
+ * それ以外はホスト名のまま。
+ */
+export function rpIdFor(host: string): string {
+  const h = host.toLowerCase()
+  return h === PRODUCTION_DOMAIN || h.endsWith(`.${PRODUCTION_DOMAIN}`) ? PRODUCTION_DOMAIN : h
+}
 
 export function passkeyHostAllowed(host = location.hostname): boolean {
   return PASSKEY_HOSTS.includes(host)
@@ -26,7 +40,7 @@ export function passkeyHostAllowed(host = location.hostname): boolean {
 export const keys = new NosskeyManager({
   cacheOptions: { enabled: true, timeoutMs: 60 * 1000 },
   storageOptions: { enabled: true },
-  prfOptions: { rpId: location.hostname, userVerification: 'required' },
+  prfOptions: { rpId: rpIdFor(location.hostname), userVerification: 'required' },
 })
 
 /** 起動時の確認は getClientCapabilities()。isPrfSupported() は使わない。 */
@@ -103,7 +117,7 @@ export async function sign(template: EventTemplate): Promise<Event> {
 /** 「パスキーで始める」：新しいパスキーと、その PRF から直接作る Nostr の鍵。 */
 export async function startWithNewPasskey(): Promise<string> {
   const credentialId = await keys.createPasskey({
-    rp: { name: 'リレー', id: location.hostname },
+    rp: { name: 'リレー', id: rpIdFor(location.hostname) },
     user: { name: 'リレー', displayName: 'リレー' },
   })
   const info = await keys.createNostrKey(credentialId)
@@ -147,7 +161,7 @@ export async function deriveFromPasskey(credentialId: string): Promise<string> {
 export async function importSecretKey(seckey: Uint8Array): Promise<NostrKeyInfo> {
   try {
     const credentialId = await keys.createPasskey({
-      rp: { name: 'リレー', id: location.hostname },
+      rp: { name: 'リレー', id: rpIdFor(location.hostname) },
       user: { name: 'リレー', displayName: 'リレー' },
     })
     return await keys.importNostrKey(seckey, credentialId)
