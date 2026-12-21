@@ -2,10 +2,10 @@
 
 import { nip19 } from 'nostr-tools'
 import { append, button, h } from '../lib/dom'
-import { cleanBody, fullTime, imageUrls, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
+import { cleanBody, fullTime, imageUrls, matchesQuery, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
 import { icon } from '../lib/icons'
 import type { Found } from '../lib/relays'
-import { loadEvents, notes, photos, requestDeletion, state } from '../lib/store'
+import { entriesOf, loadEvents, notes, photos, requestDeletion, searchNotes, state } from '../lib/store'
 import { confirmSheet, copy, errorSheet, openSheet, toast, topbar } from './common'
 import { isUserCancel } from './signin'
 
@@ -13,6 +13,62 @@ const CONFIRM = 'リレーに削除を依頼します。残すリレーや、す
 
 /** 選択の状態は画面をまたいで持たない（戻ったら解除）。 */
 const selection = { mode: null as null | 'photos' | 'notes', ids: new Set<string>() }
+
+/** 投稿の検索の語。画面を作り直しても残す。 */
+let query = ''
+let searching = false
+
+/** 一覧の絞り込みに使う文（本文。画像だけなら「写真」）。 */
+function searchText(f: Found): string {
+  return textWithoutImages(f.event) || (imageUrls(f.event).length ? '写真' : '')
+}
+
+/** 投稿の検索の欄（pattern.events）。打つたびに手元で絞り込み、確定したら検索リレーにも問い合わせる。 */
+function searchForm(list: HTMLElement, empty: HTMLElement, rerender: () => void): HTMLElement {
+  const input = h('input', {
+    class: 'field',
+    type: 'search',
+    enterkeyhint: 'search',
+    placeholder: '検索',
+    'aria-label': '投稿を検索',
+    'data-key': 'note-search',
+    autocomplete: 'off',
+  })
+  input.value = query
+  const filter = () => {
+    query = input.value
+    let shown = 0
+    for (const li of list.querySelectorAll<HTMLElement>('li[data-text]')) {
+      const ok = matchesQuery(li.dataset.text ?? '', query)
+      li.hidden = !ok
+      if (ok) shown++
+    }
+    empty.hidden = shown > 0
+  }
+  // 日本語の変換中は絞り込まない（確定してから）
+  input.addEventListener('input', (e) => {
+    if (!(e as InputEvent).isComposing) filter()
+  })
+  input.addEventListener('compositionend', filter)
+  const form = h('form', { class: 'search-form group', role: 'search' }, icon('search'), input)
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    filter()
+    input.blur()
+    if (!query.trim() || searching || !entriesOf(10007).length) return
+    searching = true
+    form.classList.add('busy')
+    try {
+      await searchNotes(query)
+    } finally {
+      searching = false
+      form.classList.remove('busy')
+      rerender()
+    }
+  })
+  queueMicrotask(filter)
+  return form
+}
 
 export function eventsScreen(which: 'photos' | 'notes', rerender: () => void): HTMLElement {
   if (selection.mode !== which) {
@@ -47,6 +103,8 @@ export function eventsScreen(which: 'photos' | 'notes', rerender: () => void): H
     which === 'photos'
       ? h('div', { class: 'grid' }, list.map((f) => tile(f, selecting, pick)))
       : h('ul', { class: 'group notes' }, list.map((f) => noteRow(f, selecting, pick)))
+  const empty = h('p', { class: 'footnote', hidden: true }, '該当なし')
+  const search = which === 'notes' && list.length ? searchForm(body, empty, rerender) : null
 
   const more =
     state.eventsLoaded && !state.eventsDone
@@ -73,7 +131,7 @@ export function eventsScreen(which: 'photos' | 'notes', rerender: () => void): H
     'div',
     { class: `screen events${selecting ? ' selecting' : ''}` },
     topbar({ back: true, title: which === 'photos' ? '写真' : '投稿', right: list.length ? toggleSelect : null }),
-    h('main', { class: 'events-main' }, list.length ? body : null, more),
+    h('main', { class: 'events-main' }, search, list.length ? body : null, search ? empty : null, more),
     bar,
   )
 }
@@ -104,7 +162,7 @@ function noteRow(f: Found, selecting: boolean, pick: (f: Found) => void): HTMLEl
   const pics = imageUrls(f.event).length
   return h(
     'li',
-    {},
+    { 'data-text': searchText(f) },
     button(
       {
         class: `note-item${chosen ? ' chosen' : ''}`,

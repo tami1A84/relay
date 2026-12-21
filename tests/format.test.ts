@@ -34,3 +34,43 @@ describe('写真', () => {
     expect(isPhoto({ kind: 20, content: '', tags: [] })).toBe(true)
   })
 })
+
+import { mergeProfile, profileFieldError, profileFields } from '../src/lib/format'
+
+describe('プロフィール', () => {
+  it('知らない項目を残し、空にした項目を消し、displayName をそろえる', () => {
+    const base = JSON.stringify({ name: 'a', displayName: 'A', display_name: 'A', about: 'x', custom: { k: 1 } })
+    const out = JSON.parse(mergeProfile(base, { display_name: ' B ', about: '' }))
+    expect(out).toEqual({ name: 'a', displayName: 'B', display_name: 'B', custom: { k: 1 } })
+  })
+
+  it('渡さなかった項目には触れない', () => {
+    const base = JSON.stringify({ name: 'a', picture: 'https://p.example/a.png' })
+    expect(JSON.parse(mergeProfile(base, { name: 'b' }))).toEqual({ name: 'b', picture: 'https://p.example/a.png' })
+  })
+
+  it('壊れた content は空として扱う', () => {
+    expect(profileFields('{').name).toBe('')
+    expect(JSON.parse(mergeProfile('[1]', { name: 'x' }))).toEqual({ name: 'x' })
+  })
+
+  it('URLは https だけ、アドレスは形を確かめる', () => {
+    expect(profileFieldError('picture', 'http://a.example/x.png')).not.toBeNull()
+    expect(profileFieldError('picture', 'https://a.example/x.png')).toBeNull()
+    expect(profileFieldError('lud16', 'nope')).not.toBeNull()
+    expect(profileFieldError('nip05', 'example.com')).toBeNull()
+    expect(profileFieldError('nip05', 'me@example.com')).toBeNull()
+    expect(profileFieldError('name', '')).toBeNull()
+  })
+})
+
+import { matchesQuery } from '../src/lib/format'
+
+describe('投稿の検索', () => {
+  it('空白で区切った語がすべて含まれるか、全角半角と大文字小文字をそろえて見る', () => {
+    expect(matchesQuery('今日はNostrのリレーを整理した', 'nostr リレー')).toBe(true)
+    expect(matchesQuery('今日はＮＯＳＴＲのリレー', 'nostr')).toBe(true)
+    expect(matchesQuery('今日はNostr', 'nostr 写真')).toBe(false)
+    expect(matchesQuery('なんでも', '  ')).toBe(true)
+  })
+})

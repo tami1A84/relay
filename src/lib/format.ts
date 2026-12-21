@@ -156,3 +156,80 @@ export function textWithoutImages(event: { kind: number; content: string; tags: 
   for (const u of imageUrls(event)) s = s.split(u).join('')
   return s.replace(/\n{3,}/g, '\n\n').trim()
 }
+
+/** 編集できるプロフィールの項目（flow.profile）。順も画面の順。 */
+export const PROFILE_FIELDS = [
+  { key: 'display_name', label: '名前', type: 'text', max: 100 },
+  { key: 'name', label: 'ユーザー名', type: 'text', max: 100 },
+  { key: 'about', label: '自己紹介', type: 'textarea', max: 2000 },
+  { key: 'picture', label: '写真のURL', type: 'url', max: 2000 },
+  { key: 'banner', label: 'バナーのURL', type: 'url', max: 2000 },
+  { key: 'website', label: 'ウェブサイト', type: 'url', max: 2000 },
+  { key: 'nip05', label: '確認済みアドレス', type: 'email', max: 200 },
+  { key: 'lud16', label: 'ライトニングアドレス', type: 'email', max: 200 },
+] as const
+
+export type ProfileKey = (typeof PROFILE_FIELDS)[number]['key']
+
+/** kind:0 の content から、編集できる項目の文字列を取り出す。 */
+export function profileFields(content: string): Record<ProfileKey, string> {
+  let data: Record<string, unknown> = {}
+  try {
+    const v = JSON.parse(content)
+    if (v && typeof v === 'object' && !Array.isArray(v)) data = v
+  } catch {
+    /* 壊れたプロフィールは空として扱う */
+  }
+  const out = {} as Record<ProfileKey, string>
+  for (const f of PROFILE_FIELDS) out[f.key] = typeof data[f.key] === 'string' ? (data[f.key] as string) : ''
+  return out
+}
+
+/**
+ * 元の content に、編集した項目を重ねる。知らない項目は残す。空にした項目は消す。
+ * 名前を変えたら、古い displayName（キャメルケース）も同じ値にそろえる。
+ */
+export function mergeProfile(content: string, fields: Record<string, string>): string {
+  let data: Record<string, unknown> = {}
+  try {
+    const v = JSON.parse(content)
+    if (v && typeof v === 'object' && !Array.isArray(v)) data = { ...v }
+  } catch {
+    /* 壊れていれば作り直す */
+  }
+  for (const f of PROFILE_FIELDS) {
+    if (!(f.key in fields)) continue
+    const v = (fields[f.key] ?? '').trim().slice(0, f.max)
+    if (v) data[f.key] = v
+    else delete data[f.key]
+  }
+  if ('display_name' in fields && 'displayName' in data) {
+    if (data.display_name) data.displayName = data.display_name
+    else delete data.displayName
+  }
+  return JSON.stringify(data)
+}
+
+/** 入力の確かめ：URLの項目は https だけ、アドレスは name@domain。問題がなければ null。 */
+export function profileFieldError(key: ProfileKey, raw: string): string | null {
+  const v = raw.trim()
+  if (!v) return null
+  const f = PROFILE_FIELDS.find((x) => x.key === key)!
+  if (f.type === 'url' && !httpsOnly(v)) return `${f.label}は https:// で始まるURLにしてください。`
+  const address = key === 'nip05' ? /^([^@\s]+@)?[^@\s]+\.[^@\s]+$/ : /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+  if (f.type === 'email' && !address.test(v)) return `${f.label}は name@example.com の形にしてください。`
+  return null
+}
+
+/** 検索のための正規化：全角半角をそろえ（NFKC）、小文字にする。 */
+export function normalizeForSearch(s: string): string {
+  return s.normalize('NFKC').toLowerCase()
+}
+
+/** 空白で区切った語がすべて含まれるか（投稿の検索、pattern.events）。空の問いは常に true。 */
+export function matchesQuery(text: string, query: string): boolean {
+  const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean)
+  if (!terms.length) return true
+  const t = normalizeForSearch(text)
+  return terms.every((w) => t.includes(w))
+}

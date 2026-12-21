@@ -295,17 +295,22 @@ a.card:active {
   margin-top: var(--gap-xs);
 }
 .profile-id {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--hit-min);
   color: var(--label-secondary);
-}
-.profile-id:active {
-  color: var(--label);
+  margin-top: var(--gap-xs);
 }
 .profile-plan {
   font: var(--text-headline);
   margin-top: var(--gap-sm);
+}
+
+/* リレーのカードの欄（pattern.home） */
+.card-section {
+  font: var(--text-label);
+  color: var(--label-secondary);
+  padding-top: var(--gap-md);
+}
+.card-section:first-child {
+  padding-top: var(--gap-xs);
 }
 
 /* リレーの行 */
@@ -499,6 +504,53 @@ a.card:active {
 }
 .edit-row:first-child {
   border-top: 0;
+}
+.edit-row.readonly {
+  grid-template-columns: minmax(0, 1fr);
+  padding-left: var(--gap-md);
+}
+.editor-section {
+  display: grid;
+  gap: var(--gap-sm);
+}
+.editor-section .section-label {
+  padding: 0 var(--gap-lg);
+}
+.group ul + .add-form {
+  border-top: 0.5px solid var(--separator);
+}
+
+/* プロフィールの編集（pattern.profile） */
+.profile-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-xs);
+  padding: var(--gap-md) 0;
+}
+.profile-head .profile-name {
+  font: var(--text-card);
+  margin-top: var(--gap-sm);
+  max-width: 100%;
+}
+.profile-form {
+  padding: 0 var(--gap-lg);
+}
+.profile-field {
+  display: grid;
+  padding: var(--gap-sm) 0;
+  border-top: 0.5px solid var(--separator);
+}
+.profile-field:first-child {
+  border-top: 0;
+}
+.field-label {
+  font: var(--text-label);
+  color: var(--label-secondary);
+}
+textarea.field {
+  resize: vertical;
+  padding: var(--gap-sm) 0;
+  line-height: inherit;
 }
 .edit-main {
   display: grid;
@@ -718,6 +770,25 @@ a.card:active {
 }
 .select-count {
   font: var(--text-headline);
+}
+
+.search-form {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: 0 var(--gap-md);
+  color: var(--label-secondary);
+}
+.search-form .field {
+  color: var(--label);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search-form.busy .icon {
+  animation: pulse var(--dur-pulse) var(--ease) infinite alternate;
+}
+.notes li[hidden] {
+  display: none;
 }
 
 /* ── シート・メニュー・知らせ ───────────────────── */

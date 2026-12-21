@@ -17,7 +17,7 @@ materials:
 - 名前は1行、末尾を省略する。改行と制御文字は取り除く。
 - アバターは円。`object-fit: cover`、`decoding="async"`、`referrerpolicy="no-referrer"`。写真がなければ `--avatar-fallback-bg` の円に頭文字。
 - 確認済みアドレス（NIP-05）は、検証できたときだけ出す。
-- Nostr ID はタップでコピー（「コピーしました」をその場に短く）。
+- プロフィールのカードはタップでプロフィールの編集（`pattern.profile`）。Nostr ID のコピーは上部のアバターのメニューから（「コピーしました」をその場に短く）。
 - 文字は `textContent` で入れる。`innerHTML` に入れない（Obligation）。リレーのアイコン（NIP-11 の `icon`）は `https:` だけ。
 
 ## Never

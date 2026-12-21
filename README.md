@@ -6,12 +6,10 @@
 
 | カード | 中身 |
 | --- | --- |
-| プロフィール | kind:0、確認済みアドレス（NIP-05）、Nostr ID |
-| リレー | kind:10002（読み・書き） |
-| メッセージ | kind:10050（DM の受信用） |
+| プロフィール | kind:0（タップで編集）、確認済みアドレス（NIP-05）、Nostr ID |
+| リレー | kind:10002（読み・書き）、kind:10050（DM の受信用）、kind:10007（検索）、インデクサー（表示だけ） |
 | 写真 | kind:20 と、画像の入った kind:1 |
 | 投稿 | kind:1 |
-| 検索 | kind:10007 |
 | お気に入り | kind:10012 |
 | ブロック | kind:10006 |
 
@@ -36,5 +34,5 @@ npm run build    # dist/ に書き出し
 - `src/lib/health.ts` — リレーの状態（WebSocket の時間）と NIP-11。
 - `src/lib/store.ts` — 状態、端末への保存、保存（`saveList`）と削除の依頼（`requestDeletion`）。
 - `src/lib/keys.ts` — Nosskey（パスキー）と NIP-07。秘密鍵をアプリのコードへ取り出さない。
-- `src/ui/` — ホーム、リストの編集、写真と投稿、初回の画面。
+- `src/ui/` — ホーム、リレーとリストの編集、プロフィールの編集、写真と投稿、初回の画面。
 - `public/icons/` — `.ghost/materials/app-icon-source.jpg` から書き出したアイコン（32・180・192・512・512 maskable）。
