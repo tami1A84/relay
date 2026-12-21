@@ -987,3 +987,19 @@ body[data-screen='notes'] .toast {
     box-shadow: inset 0 0 0 var(--status-ring) var(--status-wait);
   }
 }
+
+.sources {
+  display: grid;
+  gap: var(--gap-xs);
+}
+.source-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--gap-sm);
+}
+.source-count {
+  font: var(--text-label);
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
