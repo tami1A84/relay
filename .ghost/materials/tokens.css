@@ -1,0 +1,174 @@
+/* 「リレー」デザイントークン。スタイルはこのカスタムプロパティだけで書く。
+   色・角丸・余白・時間を直接書かない。値を変えるときはこのファイルだけを編集する。
+   ライト／ダークは prefers-color-scheme で自動的に切り替わる。
+   色の考え方は foundation.color：アイコンの粘土の空色と、雲の白。 */
+
+:root {
+  color-scheme: light dark;
+
+  /* ── 空（壁紙）。アイコンの粘土の四角から。地にだけ使う ── */
+  --sky-1: #8CC8E6;             /* いちばん奥。theme-color */
+  --sky-2: #5DAFD4;
+  --sky-3: #4099C1;
+  --sky-4: #3184B0;             /* いちばん手前の影の面 */
+
+  /* ── 雲（カード）。白いすりガラス ── */
+  --card-fill: rgba(255, 255, 255, 0.74);
+  --card-head: rgba(255, 255, 255, 0.42);   /* カードの頭の帯（塗りを重ねて少し濃く） */
+  --card-pressed: rgba(255, 255, 255, 0.92);
+  --card-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.8), 0 1px 2px rgba(14, 46, 70, 0.08);
+  --glass-filter: blur(24px) saturate(160%);
+  --glass-fallback: #EEF4F8;
+  --group: rgba(255, 255, 255, 0.86);       /* 編集の画面の行の面（不透明に近い） */
+  --scrim: rgba(10, 30, 46, 0.28);
+
+  /* ── 文字 ─────────────────────────── */
+  --label: #111418;             /* カードの上で16:1 */
+  --label-secondary: #575E66;   /* 要約、時刻。カードの上で5.3:1以上 */
+  --label-tertiary: #8A9098;    /* プレースホルダー。情報は載せない */
+  --label-on-tint: #FFFFFF;
+
+  /* ── 線 ───────────────────────────── */
+  --separator: rgba(17, 20, 24, 0.12);
+
+  /* ── 操作：空色を深くしたもの。白の上で5.6:1 ── */
+  --tint: #1F6E99;
+  --tint-pressed: #17587C;
+  --tint-disabled: #A9B4BD;
+  --focus-ring: #1F6E99;
+  --destructive: #111418;       /* 削除。色ではなく文言と確認で伝える */
+
+  /* ── 状態の点。色だけでなく形（塗り／輪）と文字で伝える ── */
+  --status-ok: #1F6E99;         /* 応答した：塗りの点 */
+  --status-down: #8A9098;       /* 応答なし：輪 */
+  --status-wait: #A9B4BD;       /* 測っている最中：明滅 */
+
+  /* ── アバターの代わり ── */
+  --avatar-fallback-bg: #8A9098;
+  --avatar-fallback-fg: #FFFFFF;
+  --avatar-ring: rgba(255, 255, 255, 0.9);
+  --cloud-well: rgba(255, 255, 255, 0.38);  /* プロフィールの雲の窪み */
+
+  /* ── 写真のない面、控えめなボタンの面 ── */
+  --tile-empty: rgba(17, 20, 24, 0.08);
+  --fill-quiet: rgba(17, 20, 24, 0.06);
+
+  /* ── カードのアイコンの白い角丸 ── */
+  --app-icon-bg: #FFFFFF;
+  --app-icon-edge: 0 1px 3px rgba(14, 46, 70, 0.16), inset 0 0 0 0.5px rgba(17, 20, 24, 0.06);
+
+  /* ── 文字。基準サイズはDynamic Type（-apple-system-body）に従う ── */
+  --font-ui: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --text-hero: 700 2.125rem/1.15 var(--font-ui);       /* プロフィールの名前 */
+  --text-brand: 700 1.375rem/1.2 var(--font-ui);       /* 上部のバーの「リレー」 */
+  --text-card: 700 1.25rem/1.25 var(--font-ui);        /* カードの見出し */
+  --text-title: 600 1.0625rem/1.3 var(--font-ui);      /* 上部の中央のタイトル */
+  --text-headline: 600 1rem/1.3 var(--font-ui);        /* ボタン、行の主 */
+  --text-body: 400 1rem/1.45 var(--font-ui);           /* 投稿の本文、入力欄 */
+  --text-summary: 400 0.9375rem/1.3 var(--font-ui);    /* カードの要約 */
+  --text-label: 400 0.8125rem/1.35 var(--font-ui);     /* 時刻、印、補足 */
+  --text-mono: 400 0.875rem/1.4 var(--font-mono);      /* リレーURL、Nostr ID */
+  --text-mono-small: 400 0.8125rem/1.35 var(--font-mono);
+
+  /* ── 余白は5段 ───────────────────────────── */
+  --gap-xs: 4px;
+  --gap-sm: 8px;
+  --gap-md: 12px;
+  --gap-lg: 16px;
+  --gap-xl: 24px;
+  --inset-page: 16px;
+
+  /* ── 角丸 ─────────────────────────────── */
+  --radius-control: 9999px;     /* 押せるもの：円、カプセル、入力欄 */
+  --radius-card: 22px;          /* カード、シート、メニュー */
+  --radius-group: 14px;         /* 編集の画面の行の面 */
+  --radius-app-icon: 22%;       /* カードのアイコンの白い角丸 */
+  --radius-tile: 4px;           /* 写真のタイル */
+
+  /* ── サイズ ───────────────────────────── */
+  --hit-min: 44px;
+  --topbar: 52px;
+  --app-icon: 52px;             /* カードのアイコン */
+  --brand-icon: 28px;           /* 上部のバーのアイコン */
+  --avatar-hero: 112px;         /* プロフィールのカード */
+  --avatar-bar: 34px;           /* 上部のバー */
+  --card-max: 34em;
+  --status-dot: 8px;
+  --status-ring: 1.5px;
+  --check: 24px;                /* 選択の印 */
+  --icon: 22px;
+  --icon-stroke: 1.75;
+  --thumb: 76px;                /* カードの写真のプレビュー */
+
+  /* ── モーション ───────────────────────────── */
+  --dur-fast: 120ms;
+  --dur-normal: 260ms;
+  --dur-pulse: 1100ms;          /* 測っている最中の点の明滅だけ */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* ── セーフエリア ─────────────────────────── */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky-1: #0F2C40;
+    --sky-2: #143A55;
+    --sky-3: #1A4A6B;
+    --sky-4: #0B2233;
+    --card-fill: rgba(28, 31, 36, 0.72);
+    --card-head: rgba(255, 255, 255, 0.04);
+    --card-pressed: rgba(40, 44, 50, 0.9);
+    --card-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --glass-fallback: #1C1F24;
+    --group: rgba(36, 40, 46, 0.9);
+    --scrim: rgba(0, 0, 0, 0.5);
+    --label: #F2F5F8;
+    --label-secondary: #A2A9B1;
+    --label-tertiary: #69717A;
+    --separator: rgba(255, 255, 255, 0.12);
+    --tint: #7CC4EA;            /* 濃いカードの上で8.6:1 */
+    --tint-pressed: #A6D7F1;
+    --tint-disabled: #3E4650;
+    --focus-ring: #7CC4EA;
+    --label-on-tint: #0B2233;
+    --destructive: #F2F5F8;
+    --status-ok: #7CC4EA;
+    --status-down: #69717A;
+    --status-wait: #3E4650;
+    --avatar-fallback-bg: #4A525B;
+    --avatar-ring: rgba(255, 255, 255, 0.16);
+    --cloud-well: rgba(255, 255, 255, 0.06);
+    --tile-empty: rgba(255, 255, 255, 0.08);
+    --fill-quiet: rgba(255, 255, 255, 0.08);
+    --app-icon-bg: #2A2F36;
+    --app-icon-edge: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --separator: rgba(17, 20, 24, 0.4);
+    --card-fill: var(--glass-fallback);
+    --card-head: transparent;
+    --glass-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --card-fill: var(--glass-fallback);
+    --card-head: transparent;
+    --glass-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-normal: var(--dur-fast);
+  }
+}

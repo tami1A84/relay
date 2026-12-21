@@ -1,0 +1,40 @@
+# リレー
+
+自分の Nostr のリレー設定（NIP-65 と NIP-51・NIP-17 のリスト）と、リレーにある自分の写真・投稿を、
+カードで一望して直せる、iPhone の Safari（ホーム画面の Web アプリ）向けのアプリです。
+画面・コピー・挙動は `.ghost/` のブランドガイドに従います（AGENTS.md を参照）。
+
+| カード | 中身 |
+| --- | --- |
+| プロフィール | kind:0、確認済みアドレス（NIP-05）、Nostr ID |
+| リレー | kind:10002（読み・書き） |
+| メッセージ | kind:10050（DM の受信用） |
+| 写真 | kind:20 と、画像の入った kind:1 |
+| 投稿 | kind:1 |
+| 検索 | kind:10007 |
+| お気に入り | kind:10012 |
+| ブロック | kind:10006 |
+
+リレーごとに、この端末から WebSocket を開いた時間と NIP-11 の情報を出します。
+写真と投稿は選んで、NIP-09 の削除の依頼（kind:5）を送れます。
+
+## 動かす
+
+```sh
+npm install
+npm run dev      # http://localhost:5173 （パスキーは localhost で作れます）
+npm test         # リストの読み書き、削除の依頼、URL と画像の見分け方のテスト
+npm run build    # dist/ に書き出し
+```
+
+本番のドメインでパスキーを使うには、ビルドの環境変数 `VITE_PASSKEY_HOSTS` にホスト名を入れます（カンマ区切り）。
+
+## 構成
+
+- `src/lib/lists.ts` — リストのタグ ⇄ 行、知らないタグを残す書き戻し、削除の依頼の中身。
+- `src/lib/relays.ts` — アグリゲーターへの問い合わせ、リレーごとの問い合わせ、公開（OK true を数える）。
+- `src/lib/health.ts` — リレーの状態（WebSocket の時間）と NIP-11。
+- `src/lib/store.ts` — 状態、端末への保存、保存（`saveList`）と削除の依頼（`requestDeletion`）。
+- `src/lib/keys.ts` — Nosskey（パスキー）と NIP-07。秘密鍵をアプリのコードへ取り出さない。
+- `src/ui/` — ホーム、リストの編集、写真と投稿、初回の画面。
+- `public/icons/` — `.ghost/materials/app-icon-source.jpg` から書き出したアイコン（32・180・192・512・512 maskable）。

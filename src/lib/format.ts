@@ -1,0 +1,158 @@
+// 文字の整え方：名前、頭文字、Nostr ID、リレーURL、時刻、画像のURL。
+// DOM に触れないので node のテストからも使える。
+
+import { npubEncode } from 'nostr-tools/nip19'
+
+const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' })
+
+/** 改行と制御文字を取り除いて1行にする（foundation.identity）。 */
+export function oneLine(s: string, max = 64): string {
+  // eslint-disable-next-line no-control-regex
+  const cleaned = s
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const parts = [...segmenter.segment(cleaned)].map((x) => x.segment)
+  return parts.length > max ? parts.slice(0, max).join('') + '…' : cleaned
+}
+
+/** 本文：制御文字（改行とタブを除く）を取り除き、長さを抑える。 */
+export function cleanBody(s: string, max = 4000): string {
+  // eslint-disable-next-line no-control-regex
+  const cleaned = s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
+  return cleaned.length > max ? cleaned.slice(0, max) + '…' : cleaned
+}
+
+export function npub(pubkey: string): string {
+  return npubEncode(pubkey)
+}
+
+/** 省略した Nostr ID：npub1q3…8xk2 */
+export function shortNpub(pubkey: string): string {
+  const n = npubEncode(pubkey)
+  return `${n.slice(0, 9)}…${n.slice(-4)}`
+}
+
+export interface ProfileLike {
+  display_name?: string
+  name?: string
+  nip05?: string
+  nip05Verified?: boolean
+}
+
+/** 名前の優先順位：display_name → name → 確認済みアドレスの@より前 → 省略した Nostr ID。 */
+export function displayName(pubkey: string, p?: ProfileLike | null): string {
+  for (const v of [p?.display_name, p?.name]) {
+    if (typeof v === 'string') {
+      const s = oneLine(v)
+      if (s) return s
+    }
+  }
+  if (p?.nip05 && p.nip05Verified) {
+    const local = oneLine(p.nip05.split('@')[0] ?? '')
+    if (local && local !== '_') return local
+  }
+  return shortNpub(pubkey)
+}
+
+/** 名前の1文字目（書記素）。 */
+export function initial(name: string): string {
+  const first = segmenter.segment(name)[Symbol.iterator]().next()
+  return first.done ? '' : first.value.segment
+}
+
+/**
+ * リレーURLをそろえる。wss://（と ws://localhost）だけ。ホストは小文字、末尾の / は取る。
+ * 受け付けないものは null。
+ */
+export function relayUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  let v = raw.trim()
+  if (!v) return null
+  if (!/^[a-z]+:\/\//i.test(v)) v = `wss://${v}`
+  let u: URL
+  try {
+    u = new URL(v)
+  } catch {
+    return null
+  }
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1'
+  if (u.protocol !== 'wss:' && !(u.protocol === 'ws:' && local)) return null
+  if (!u.hostname || u.username || u.password || u.hash) return null
+  if (!local && !u.hostname.includes('.')) return null
+  const path = u.pathname.replace(/\/+$/, '')
+  return `${u.protocol}//${u.host.toLowerCase()}${path}${u.search}`
+}
+
+/** 画面に出すリレーの名前：wss:// を省く。 */
+export function relayLabel(url: string): string {
+  return url.replace(/^wss:\/\//, '')
+}
+
+export function httpsOnly(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 2000) return null
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+/** 日時：今日は「12:40」、昨日は「昨日 12:40」、今年は「12/01」、それより前は「2025/12/01」。 */
+export function timeLabel(sec: number, now = new Date()): string {
+  const d = new Date(sec * 1000)
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000)
+  const hm = `${d.getHours()}:${pad2(d.getMinutes())}`
+  if (days <= 0) return hm
+  if (days === 1) return `昨日 ${hm}`
+  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${pad2(d.getDate())}`
+  return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`
+}
+
+/** 詳細の日時：「2026年12月21日 17:04」。 */
+export function fullTime(sec: number): string {
+  const d = new Date(sec * 1000)
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${pad2(d.getMinutes())}`
+}
+
+const IMAGE_EXT = /\.(jpe?g|png|gif|webp|avif|heic)(\?[^\s]*)?$/i
+
+/** イベントの画像のURL（imeta の url、kind:20 と kind:1 の本文の画像URL）。https だけ。 */
+export function imageUrls(event: { kind: number; content: string; tags: string[][] }): string[] {
+  const out: string[] = []
+  const add = (u: string | null) => {
+    if (u && !out.includes(u)) out.push(u)
+  }
+  for (const t of event.tags) {
+    if (t[0] !== 'imeta') continue
+    let url: string | null = null
+    let mime = ''
+    for (const part of t.slice(1)) {
+      if (part.startsWith('url ')) url = httpsOnly(part.slice(4).trim())
+      if (part.startsWith('m ')) mime = part.slice(2).trim()
+    }
+    if (url && (mime.startsWith('image/') || IMAGE_EXT.test(new URL(url).pathname) || event.kind === 20)) add(url)
+  }
+  for (const m of event.content.matchAll(/https:\/\/[^\s<>"']+/g)) {
+    const url = httpsOnly(m[0])
+    if (url && IMAGE_EXT.test(new URL(url).pathname)) add(url)
+  }
+  return out
+}
+
+/** 写真として扱うか（flow.delete）：kind:20 か、画像の入った kind:1。 */
+export function isPhoto(event: { kind: number; content: string; tags: string[][] }): boolean {
+  if (event.kind === 20) return true
+  return event.kind === 1 && imageUrls(event).length > 0
+}
+
+/** 本文から画像のURLを抜いた文（投稿の行のプレビュー用）。 */
+export function textWithoutImages(event: { kind: number; content: string; tags: string[][] }): string {
+  let s = event.content
+  for (const u of imageUrls(event)) s = s.split(u).join('')
+  return s.replace(/\n{3,}/g, '\n\n').trim()
+}

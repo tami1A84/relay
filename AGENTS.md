@@ -1,0 +1,21 @@
+# AGENTS.md
+
+「リレー」は、自分のNostrのリレー設定と、リレーにある自分の写真・投稿を、iCloud.com のホームのようなカードで一望して直せる、
+iPhoneのSafari（ホーム画面Webアプリ）向けのWebアプリです。
+
+## デザインとブランド
+
+UI、コピー、鍵・署名・公開する書き込み・削除の依頼を作る前に、必ず ghost のガイドを読んでください。
+
+```sh
+npx @design-intelligence/ghost gather "<これからやること>"
+npx @design-intelligence/ghost pull <当てはまるID…>
+```
+
+- トークンの出どころは `.ghost/materials/tokens.css` だけです。色・角丸・余白・時間を直接書かないでください。
+- アプリアイコンの元の絵は `.ghost/materials/app-icon-source.jpg` です。描き直さないでください。
+- 変更したら `npx @design-intelligence/ghost validate` と
+  `npx @design-intelligence/ghost review --base "$(git merge-base origin/main HEAD)"` を実行してください。
+- 説明文は置きません。エラーと、削除の依頼の確認のときだけ1文出します。
+- 署名して公開するのは、「保存」と「削除を依頼」の確認のシートからだけです。自動で公開しません。
+- ガイドに書かれていない、鍵・署名・公開する書き込み・公開先のリレー・新しいリストの種類・新しい画面に関わる判断は、実装する前に人間に確認してください。

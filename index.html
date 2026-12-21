@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>リレー</title>
+    <!-- theme-color は --sky-1 の値（ライト／ダーク） -->
+    <meta name="theme-color" content="#8CC8E6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F2C40" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="リレー" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
+  </head>
+  <body>
+    <!-- 空の壁紙（foundation.surface）。平らな空色の面を重ねる -->
+    <svg class="sky" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <rect class="s1" width="100" height="100" />
+      <polygon class="s2" points="0,8 58,0 100,26 100,100 0,100" />
+      <polygon class="s3" points="0,52 100,18 100,100 0,100" />
+      <polygon class="s4" points="22,100 100,56 100,100" />
+    </svg>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
