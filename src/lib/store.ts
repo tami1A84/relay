@@ -253,6 +253,31 @@ export function sortedEvents(): Found[] {
 export const photos = () => sortedEvents().filter((f) => isPhoto(f.event))
 export const notes = () => sortedEvents().filter((f) => f.event.kind === 1)
 
+/**
+ * 投稿を検索リレー（自分の 10007）で探す（NIP-50）。見つかった自分の kind:1 を一覧に足す。
+ * 検索リレーがなければ何もしない（手元の一覧の絞り込みだけ）。返り値は見つかった数。
+ */
+export async function searchNotes(query: string): Promise<number> {
+  const me = state.me
+  const q = query.trim()
+  const relays = entriesOf(10007).map((e) => e.url)
+  if (!me || !q || !relays.length) return 0
+  const found = await queryEach(relays, { kinds: [1], authors: [me], search: q, limit: 100 })
+  if (state.me !== me) return 0
+  let n = 0
+  for (const [id, f] of found) {
+    if (f.event.pubkey !== me || f.event.kind !== 1) continue
+    const cur = state.events.get(id)
+    state.events.set(id, cur ? { event: cur.event, relays: [...new Set([...cur.relays, ...f.relays])] } : f)
+    n++
+  }
+  if (n) {
+    saveCache()
+    changed()
+  }
+  return n
+}
+
 // ── 書き込み（ユーザーが押したときだけ） ──
 
 export class ConflictError extends Error {}

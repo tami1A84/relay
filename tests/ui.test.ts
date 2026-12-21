@@ -93,4 +93,23 @@ describe('画面', () => {
     input.dispatchEvent(new Event('input'))
     expect(save.disabled).toBe(false)
   })
+
+  it('投稿の検索は、打った語で手元の一覧を絞り込む', async () => {
+    const el = eventsScreen('notes', () => {})
+    document.body.append(el)
+    const input = el.querySelector('input[type="search"]') as HTMLInputElement
+    expect(input).not.toBeNull()
+    input.value = 'こんにちは'
+    input.dispatchEvent(new Event('input'))
+    const visible = () => [...el.querySelectorAll<HTMLElement>('.notes li')].filter((li) => !li.hidden).length
+    expect(visible()).toBe(1)
+    input.value = 'ないことば'
+    input.dispatchEvent(new Event('input'))
+    expect(visible()).toBe(0)
+    expect((el.querySelector('.footnote') as HTMLElement).hidden).toBe(false)
+    input.value = ''
+    input.dispatchEvent(new Event('input'))
+    expect(visible()).toBe(2)
+    el.remove()
+  })
 })

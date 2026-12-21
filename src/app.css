@@ -772,6 +772,25 @@ textarea.field {
   font: var(--text-headline);
 }
 
+.search-form {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: 0 var(--gap-md);
+  color: var(--label-secondary);
+}
+.search-form .field {
+  color: var(--label);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search-form.busy .icon {
+  animation: pulse var(--dur-pulse) var(--ease) infinite alternate;
+}
+.notes li[hidden] {
+  display: none;
+}
+
 /* ── シート・メニュー・知らせ ───────────────────── */
 .sheet {
   position: fixed;

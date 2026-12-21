@@ -63,3 +63,14 @@ describe('プロフィール', () => {
     expect(profileFieldError('name', '')).toBeNull()
   })
 })
+
+import { matchesQuery } from '../src/lib/format'
+
+describe('投稿の検索', () => {
+  it('空白で区切った語がすべて含まれるか、全角半角と大文字小文字をそろえて見る', () => {
+    expect(matchesQuery('今日はNostrのリレーを整理した', 'nostr リレー')).toBe(true)
+    expect(matchesQuery('今日はＮＯＳＴＲのリレー', 'nostr')).toBe(true)
+    expect(matchesQuery('今日はNostr', 'nostr 写真')).toBe(false)
+    expect(matchesQuery('なんでも', '  ')).toBe(true)
+  })
+})

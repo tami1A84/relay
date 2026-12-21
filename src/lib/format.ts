@@ -220,3 +220,16 @@ export function profileFieldError(key: ProfileKey, raw: string): string | null {
   if (f.type === 'email' && !address.test(v)) return `${f.label}は name@example.com の形にしてください。`
   return null
 }
+
+/** 検索のための正規化：全角半角をそろえ（NFKC）、小文字にする。 */
+export function normalizeForSearch(s: string): string {
+  return s.normalize('NFKC').toLowerCase()
+}
+
+/** 空白で区切った語がすべて含まれるか（投稿の検索、pattern.events）。空の問いは常に true。 */
+export function matchesQuery(text: string, query: string): boolean {
+  const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean)
+  if (!terms.length) return true
+  const t = normalizeForSearch(text)
+  return terms.every((w) => t.includes(w))
+}
