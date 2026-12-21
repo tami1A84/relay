@@ -34,7 +34,8 @@ beforeEach(() => {
   state.lists.set(10050, ev(10050, [['relay', 'wss://relay.us.whitenoise.chat'], ['relay', 'wss://relay.eu.whitenoise.chat']]))
   state.lists.set(10007, null)
   state.profileEvent = ev(0, [['alt', 'x']], JSON.stringify({ name: 'shohei', about: 'hi', lud16: 'a@b.co', custom: 1 }))
-  const photo = ev(1, [], 'きょう https://img.example/p.jpg', 1700000100)
+  state.blossomServers = ['https://blossom.example']
+  const photo = ev(1, [], `きょう https://blossom.example/${'e'.repeat(64)}.jpg`, 1700000100)
   photo.id = 'b'.repeat(64)
   const note = ev(1, [], '<script>x</script>こんにちは', 1700000200)
   note.id = 'c'.repeat(64)
