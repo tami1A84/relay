@@ -4,7 +4,7 @@ import { button, h, replaceChildren } from '../lib/dom'
 import { displayName, imageUrls, npub, relayLabel, shortNpub, textWithoutImages, timeLabel } from '../lib/format'
 import { check } from '../lib/health'
 import { icon } from '../lib/icons'
-import { listMeta, markLabel, OWN_CARDS, RELAY_SCREEN, relaySummary, summary, type ListMeta } from '../lib/lists'
+import { listMeta, markLabel, RELAY_SCREEN, relaySummary } from '../lib/lists'
 import { allListedRelays, entriesOf, loadEvents, notes, photos, refreshLists, state } from '../lib/store'
 import { avatar, copy, openMenu, statusView, topbar } from './common'
 
@@ -39,7 +39,6 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
     relayCard(),
     photosCard(),
     notesCard(),
-    ...OWN_CARDS.map((k) => listCard(listMeta(k)!)),
   ]
 
   return h(
@@ -133,27 +132,6 @@ function relayCard(): HTMLElement {
     { class: 'card glass', href: '#/relays', 'data-kind': '10002' },
     cardHead('arrows', 'リレー', sub),
     h('div', { class: 'card-body' }, sections),
-  )
-}
-
-function listCard(meta: ListMeta): HTMLElement {
-  const entries = entriesOf(meta.kind)
-  const loaded = state.lists.has(meta.kind)
-  const sub = loaded ? summary(meta.kind, entries) : ''
-  const rows = entries.slice(0, PREVIEW_ROWS).map((e) => relayRow(e.url, null))
-  const restCount = entries.length - rows.length
-  return h(
-    'a',
-    { class: 'card glass', href: `#/list/${meta.kind}`, 'data-kind': meta.kind },
-    cardHead(meta.icon, meta.title, sub),
-    rows.length
-      ? h(
-          'ul',
-          { class: 'card-body relay-list' },
-          rows,
-          restCount > 0 ? h('li', { class: 'more-row' }, `ほか ${restCount}件`) : null,
-        )
-      : null,
   )
 }
 
