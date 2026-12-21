@@ -1,0 +1,176 @@
+// 鍵はパスキーが守る（flow.signin）。方式は「メッセージ」「連絡先」「ポスト」と同じ Nosskey。
+// 秘密鍵をアプリのコードへ取り出さない。署名は NosskeyManager（または NIP-07 の拡張機能）に任せる。
+
+import { NosskeyManager, type NostrKeyInfo } from 'nosskey-sdk'
+import type { Event, EventTemplate } from 'nostr-tools'
+import { verifyEvent } from 'nostr-tools/pure'
+
+/**
+ * パスキーを作ってよい場所。本番のドメインはオーナーが決め、ビルドの環境変数
+ * VITE_PASSKEY_HOSTS（カンマ区切り）で足す。ドメインが変わるとパスキーは引き継げない。
+ */
+export const PASSKEY_HOSTS = [
+  'localhost',
+  ...String(import.meta.env.VITE_PASSKEY_HOSTS ?? '')
+    .split(',')
+    .map((s: string) => s.trim().toLowerCase())
+    .filter(Boolean),
+]
+
+export function passkeyHostAllowed(host = location.hostname): boolean {
+  return PASSKEY_HOSTS.includes(host)
+}
+
+export const keys = new NosskeyManager({
+  cacheOptions: { enabled: true, timeoutMs: 60 * 1000 },
+  storageOptions: { enabled: true },
+  prfOptions: { rpId: location.hostname, userVerification: 'required' },
+})
+
+/** 起動時の確認は getClientCapabilities()。isPrfSupported() は使わない。 */
+export async function passkeysUsable(): Promise<boolean> {
+  const PKC = (globalThis as { PublicKeyCredential?: { getClientCapabilities?: () => Promise<Record<string, boolean>> } })
+    .PublicKeyCredential
+  if (!PKC?.getClientCapabilities) return false
+  try {
+    const caps = await PKC.getClientCapabilities()
+    return caps['extension:prf'] === true && caps['userVerifyingPlatformAuthenticator'] !== false
+  } catch {
+    return false
+  }
+}
+
+// ── NIP-07（拡張機能）。window.nostr があるときだけ使える ──
+
+interface Nip07 {
+  getPublicKey(): Promise<string>
+  signEvent(e: EventTemplate): Promise<Event>
+}
+
+const METHOD_KEY = 'relay:signer'
+
+function nip07(): Nip07 | null {
+  const n = (globalThis as { nostr?: Nip07 }).nostr
+  return n && typeof n.getPublicKey === 'function' && typeof n.signEvent === 'function' ? n : null
+}
+
+export function extensionAvailable(): boolean {
+  return nip07() !== null
+}
+
+export async function signInWithExtension(): Promise<string> {
+  const n = nip07()
+  if (!n) throw new Error('no extension')
+  const pk = await n.getPublicKey()
+  if (!/^[0-9a-f]{64}$/.test(pk)) throw new Error('bad pubkey')
+  localStorage.setItem(METHOD_KEY, JSON.stringify({ method: 'nip07', pubkey: pk }))
+  return pk
+}
+
+/** いまの鍵の公開鍵。パスキーか拡張機能。 */
+export function currentPubkey(): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(METHOD_KEY) ?? 'null') as { method: string; pubkey: string } | null
+    if (saved?.method === 'nip07' && /^[0-9a-f]{64}$/.test(saved.pubkey)) return saved.pubkey
+  } catch {
+    /* 壊れた値は無視 */
+  }
+  return keys.getCurrentKeyInfo()?.pubkey ?? null
+}
+
+function usingExtension(): boolean {
+  return localStorage.getItem(METHOD_KEY)?.includes('"nip07"') ?? false
+}
+
+/** 署名（Face IDで確認、または拡張機能）。作者が自分の鍵と違えば受け取らない。 */
+export async function sign(template: EventTemplate): Promise<Event> {
+  const me = currentPubkey()
+  if (!me) throw new Error('no key')
+  let signed: Event
+  if (usingExtension()) {
+    const n = nip07()
+    if (!n) throw new Error('no extension')
+    signed = await n.signEvent(template)
+  } else {
+    signed = (await keys.signEvent({ ...template, pubkey: me })) as Event
+  }
+  if (signed.pubkey !== me || !verifyEvent(signed)) throw new Error('bad signature')
+  return signed
+}
+
+/** 「パスキーで始める」：新しいパスキーと、その PRF から直接作る Nostr の鍵。 */
+export async function startWithNewPasskey(): Promise<string> {
+  const credentialId = await keys.createPasskey({
+    rp: { name: 'リレー', id: location.hostname },
+    user: { name: 'リレー', displayName: 'リレー' },
+  })
+  const info = await keys.createNostrKey(credentialId)
+  keys.setCurrentKeyInfo(info)
+  return info.pubkey
+}
+
+export type LoginResult =
+  | { status: 'restored'; pubkey: string }
+  | { status: 'ambiguous'; candidates: NostrKeyInfo[] }
+  | { status: 'unknown'; credentialId: string }
+
+/** すでにあるパスキーでサインインする。保存済みの鍵の情報が無ければ unknown を返す。 */
+export async function loginWithExistingPasskey(): Promise<LoginResult> {
+  const r = await keys.loginWithPasskey()
+  if (r.status === 'restored') {
+    keys.setCurrentKeyInfo(r.keyInfo)
+    return { status: 'restored', pubkey: r.keyInfo.pubkey }
+  }
+  if (r.status === 'ambiguous') return { status: 'ambiguous', candidates: r.candidates }
+  return { status: 'unknown', credentialId: r.credentialId }
+}
+
+export function useKeyInfo(info: NostrKeyInfo): string {
+  keys.setCurrentKeyInfo(info)
+  return info.pubkey
+}
+
+/** unknown のとき、ユーザーが選んだ場合だけ、このパスキーから直接モードの鍵を作る。 */
+export async function deriveFromPasskey(credentialId: string): Promise<string> {
+  const bytes = new Uint8Array(credentialId.match(/../g)!.map((b) => parseInt(b, 16)))
+  const info = await keys.createNostrKey(bytes)
+  keys.setCurrentKeyInfo(info)
+  return info.pubkey
+}
+
+/**
+ * 既存の秘密鍵の取り込み（wrap モード）。まだ current にはしない。
+ * バックアップのファイルを保存してから finishImport() で完了にする。
+ */
+export async function importSecretKey(seckey: Uint8Array): Promise<NostrKeyInfo> {
+  try {
+    const credentialId = await keys.createPasskey({
+      rp: { name: 'リレー', id: location.hostname },
+      user: { name: 'リレー', displayName: 'リレー' },
+    })
+    return await keys.importNostrKey(seckey, credentialId)
+  } finally {
+    seckey.fill(0)
+  }
+}
+
+export function finishImport(info: NostrKeyInfo): string {
+  keys.setCurrentKeyInfo(info)
+  return info.pubkey
+}
+
+export function isKeyInfo(v: unknown): v is NostrKeyInfo {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  return typeof o.credentialId === 'string' && typeof o.pubkey === 'string' && typeof o.salt === 'string'
+}
+
+export function backupCurrent(): NostrKeyInfo | null {
+  return keys.backupKeyInfo()
+}
+
+/** ログアウト：clearCurrentKeyInfo()。clearStoredKeyInfo() は使わない。 */
+export function signOut() {
+  localStorage.removeItem(METHOD_KEY)
+  keys.clearCurrentKeyInfo()
+}

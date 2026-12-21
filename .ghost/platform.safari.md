@@ -1,0 +1,50 @@
+---
+for: HTMLのhead、マニフェスト、アプリアイコン、ビューポート、スクロール、ストレージ、オフライン、共有、URL、リレーへの接続。
+materials:
+  - .ghost/materials/app-icon-source.jpg
+---
+
+## Usage
+
+前提は **iOS 18以降のSafariで、ホーム画面に追加したWebアプリ**。タブで開いても動くが、基準はホーム画面から起動した状態。
+ネイティブらしさは、OSの仕組みにそのまま乗ることで作る：文書のスクロール、システムフォント、`<dialog>`、`popover`、共有シート、パスキー。
+
+## Rules
+
+### head とマニフェスト
+
+- ビューポートは `width=device-width, initial-scale=1, viewport-fit=cover`。拡大を禁止しない（Obligation）。
+- `theme-color` はライトとダークで2つ（値は `--sky-1`）。`apple-mobile-web-app-status-bar-style` は `black-translucent`（空がステータスバーの下まで続く）。
+- `manifest.webmanifest`：`"display": "standalone"`、`"lang": "ja"`、`"name"`・`"short_name"` は「リレー」、`id` と `start_url` は `/#/`。
+  あわせて `<meta name="apple-mobile-web-app-title" content="リレー">`。
+
+### アプリアイコン
+
+- 元の絵は `.ghost/materials/app-icon-source.jpg`（1024×1024、白い地に粘土の空色の四角と雲）。描き直さず、色も変えない。
+- 書き出し：`apple-touch-icon` 180px、192px・512px（`any`）、512px の maskable（絵を80%に縮めて白い地の中央に）、`favicon` 32px。
+- 角丸は付けない（iOSが付ける）。地は透過にしない。起動画面の地は `--sky-1`。
+
+### 画面とスクロール
+
+- 高さは `100dvh` と `env(safe-area-inset-*)`。スクロールするのは文書（`body`）。
+- 押せる要素は `-webkit-tap-highlight-color: transparent` と `touch-action: manipulation`。
+- ホームのスクロール位置は、編集や一覧の画面から戻ったら元に戻す。
+- 画面は URL のハッシュで開ける（`#/`、`#/list/10002`、`#/photos`、`#/notes`）。スワイプで戻れる。
+
+### データとオフライン
+
+- 最後に読んだリスト、プロフィール、写真と投稿の一覧は、鍵（公開鍵）ごとに `localStorage`／IndexedDB に置く。
+  起動したら、まず保存したものを出し（500ms以内）、それからリレーに取りに行く。
+- Service Worker で骨組み（HTML、CSS、JS、アイコン）をキャッシュする。骨組みを変えたらキャッシュ名を上げる。
+- リレーの状態は `visibilitychange` と `pageshow` で確かめ直す（前回から1分以上たっていれば）。
+
+### 共有とURL
+
+- コピーは `navigator.clipboard.writeText()`。コピーしたら、その場に「コピーしました」と短く出す。
+- シートは `<dialog>` と `showModal()`、メニューは `popover`。
+
+## Never
+
+- `alert()`・`confirm()`・`prompt()` を使わない。代わりに、`<dialog>` のシート。
+- `user-scalable=no` や `maximum-scale` で入力時の拡大を防がない。代わりに、入力欄の文字を16px相当以上に。
+- `beforeinstallprompt` を前提にしない。代わりに、共有メニューの「ホーム画面に追加」。

@@ -1,0 +1,282 @@
+// 状態と保存（platform.safari）、読み込み（flow.publish, flow.delete）、保存と削除の依頼。
+// 書き込みは saveList と requestDeletion だけ。どちらもユーザーが押したときにだけ呼ばれる。
+
+import type { Event } from 'nostr-tools'
+import { isPhoto } from './format'
+import { sign } from './keys'
+import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type ListKind } from './lists'
+import {
+  AGGREGATORS,
+  cleanProfile,
+  fetchReplaceable,
+  fetchReplaceables,
+  publish,
+  queryEach,
+  verifyNip05,
+  type Found,
+  type Profile,
+} from './relays'
+
+export interface State {
+  me: string | null
+  profile: Profile | null
+  /** undefined：まだ読んでいない、null：見つからなかった。 */
+  lists: Map<ListKind, Event | null>
+  events: Map<string, Found>
+  /** 自分の kind:5 が指しているイベント。 */
+  deleted: Set<string>
+  eventsLoaded: boolean
+  eventsLoading: boolean
+  eventsDone: boolean
+  listsLoading: boolean
+}
+
+export const state: State = {
+  me: null,
+  profile: null,
+  lists: new Map(),
+  events: new Map(),
+  deleted: new Set(),
+  eventsLoaded: false,
+  eventsLoading: false,
+  eventsDone: false,
+  listsLoading: false,
+}
+
+const listeners = new Set<() => void>()
+export function subscribe(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+let scheduled = false
+function changed() {
+  if (scheduled) return
+  scheduled = true
+  queueMicrotask(() => {
+    scheduled = false
+    for (const fn of listeners) fn()
+  })
+}
+
+// ── 端末への保存（鍵ごと） ──
+
+const cacheKey = (pk: string) => `relay:cache:${pk}`
+const MAX_CACHED_EVENTS = 200
+
+interface Cache {
+  profile: Profile | null
+  lists: Record<string, Event | null>
+  events: Found[]
+  deleted: string[]
+}
+
+function saveCache() {
+  if (!state.me) return
+  const events = sortedEvents().slice(0, MAX_CACHED_EVENTS)
+  const c: Cache = {
+    profile: state.profile,
+    lists: Object.fromEntries([...state.lists].map(([k, v]) => [String(k), v])),
+    events,
+    deleted: [...state.deleted],
+  }
+  try {
+    localStorage.setItem(cacheKey(state.me), JSON.stringify(c))
+  } catch {
+    /* 容量が足りなければ保存しない */
+  }
+}
+
+export function start(pubkey: string) {
+  state.me = pubkey
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey(pubkey)) ?? 'null') as Cache | null
+    if (c) {
+      state.profile = c.profile
+      for (const [k, v] of Object.entries(c.lists ?? {})) state.lists.set(Number(k) as ListKind, v)
+      for (const f of c.events ?? []) state.events.set(f.event.id, f)
+      state.deleted = new Set(c.deleted ?? [])
+      state.eventsLoaded = state.events.size > 0
+    }
+  } catch {
+    /* 壊れた保存は捨てる */
+  }
+  changed()
+}
+
+export function forget(pubkey: string) {
+  localStorage.removeItem(cacheKey(pubkey))
+  state.me = null
+  state.profile = null
+  state.lists.clear()
+  state.events.clear()
+  state.deleted.clear()
+  state.eventsLoaded = state.eventsLoading = state.eventsDone = false
+}
+
+// ── 読み取り ──
+
+export function entriesOf(kind: ListKind): Entry[] {
+  return parseList(kind, state.lists.get(kind) ?? null)
+}
+
+/** 自分の 10002 のリレー（mode：書き込み用、読み込み用、両方）。 */
+export function outbox(event = state.lists.get(10002) ?? null): string[] {
+  return parseList(10002, event)
+    .filter((e) => e.write)
+    .map((e) => e.url)
+}
+function allNip65(): string[] {
+  return entriesOf(10002).map((e) => e.url)
+}
+
+/** すべてのカードに出てくるリレー（状態を確かめる対象）。 */
+export function allListedRelays(): string[] {
+  const out = new Set<string>()
+  for (const l of LISTS) for (const e of entriesOf(l.kind)) out.add(e.url)
+  return [...out]
+}
+
+export async function refreshLists() {
+  const me = state.me
+  if (!me || state.listsLoading) return
+  state.listsLoading = true
+  changed()
+  try {
+    const got = await fetchReplaceables(me, [0, ...LISTS.map((l) => l.kind)], outbox())
+    if (state.me !== me) return
+    const kind0 = got.get(0)
+    if (kind0) {
+      const p = cleanProfile(kind0.content)
+      p.nip05Verified = state.profile?.nip05 === p.nip05 ? state.profile?.nip05Verified : false
+      state.profile = p
+      if (p.nip05)
+        void verifyNip05(me, p.nip05).then((ok) => {
+          if (state.me === me && state.profile) {
+            state.profile.nip05Verified = ok
+            saveCache()
+            changed()
+          }
+        })
+    }
+    for (const l of LISTS) {
+      const fresh = got.get(l.kind) ?? null
+      const cur = state.lists.get(l.kind)
+      // 取り逃したときに、手元の新しいものを古いもので消さない
+      if (!cur || !fresh || fresh.created_at >= cur.created_at) state.lists.set(l.kind, fresh ?? cur ?? null)
+    }
+    saveCache()
+  } finally {
+    state.listsLoading = false
+    changed()
+  }
+}
+
+/** 写真と投稿（kind:1、kind:20）と、自分の削除の依頼（kind:5）。more なら、いまより前を100件。 */
+export async function loadEvents(more = false) {
+  const me = state.me
+  if (!me || state.eventsLoading) return
+  state.eventsLoading = true
+  changed()
+  try {
+    const relays = [...allNip65(), ...AGGREGATORS]
+    const oldest = sortedEvents().at(-1)?.event.created_at
+    const filter = more && oldest ? { kinds: [1, 20], authors: [me], limit: 100, until: oldest - 1 } : { kinds: [1, 20], authors: [me], limit: 100 }
+    const [found, deletions] = await Promise.all([
+      queryEach(relays, filter),
+      more ? Promise.resolve(null) : queryEach(relays, { kinds: [5], authors: [me], limit: 500 }, 4000),
+    ])
+    if (state.me !== me) return
+    for (const [id, f] of found) {
+      if (f.event.pubkey !== me) continue
+      const cur = state.events.get(id)
+      // 前に見つかったリレーは、取り直したら見つからなかったリレーとして入れ替える（最初の読み込みだけ）
+      state.events.set(id, cur && more ? { event: f.event, relays: [...new Set([...cur.relays, ...f.relays])] } : f)
+    }
+    if (!more) {
+      // 今回どこにも見つからなかった保存済みのものは、最新の100件より新しければ消えたとみなす
+      const newestFound = Math.min(...[...found.values()].map((f) => f.event.created_at))
+      for (const [id, f] of state.events) if (!found.has(id) && f.event.created_at >= newestFound) state.events.delete(id)
+    }
+    if (deletions) {
+      for (const f of deletions.values()) {
+        if (f.event.pubkey !== me) continue
+        for (const t of f.event.tags) if (t[0] === 'e' && t[1]) state.deleted.add(t[1])
+      }
+    }
+    // どのリレーからも100件に届かなければ、これより前はない
+    state.eventsDone = found.size < 100
+    state.eventsLoaded = true
+    saveCache()
+  } finally {
+    state.eventsLoading = false
+    changed()
+  }
+}
+
+export function sortedEvents(): Found[] {
+  return [...state.events.values()].sort((a, b) => b.event.created_at - a.event.created_at)
+}
+export const photos = () => sortedEvents().filter((f) => isPhoto(f.event))
+export const notes = () => sortedEvents().filter((f) => f.event.kind === 1)
+
+// ── 書き込み（ユーザーが押したときだけ） ──
+
+export class ConflictError extends Error {}
+
+/**
+ * リストを保存する（flow.publish）。保存の直前に最新を取り直し、
+ * 編集を始めたときより新しい版があれば上書きしない。知らないタグは残す。
+ * 返り値は OK true を返したリレーの数。
+ */
+export async function saveList(kind: ListKind, entries: Entry[], startedFrom: Event | null): Promise<number> {
+  const me = state.me
+  if (!me) throw new Error('no key')
+  const latest = await fetchReplaceable(me, kind, outbox())
+  if (latest && latest.id !== startedFrom?.id && latest.created_at >= (startedFrom?.created_at ?? 0)) {
+    state.lists.set(kind, latest)
+    changed()
+    throw new ConflictError()
+  }
+  const base = latest ?? startedFrom
+  const now = Math.floor(Date.now() / 1000)
+  const event = await sign({
+    kind,
+    created_at: Math.max(now, (base?.created_at ?? 0) + 1),
+    content: base?.content ?? '',
+    tags: buildListTags(kind, entries, base),
+  })
+  const targets = [...AGGREGATORS, ...outbox()]
+  if (kind === 10002) targets.push(...outbox(event))
+  const ok = await publish(targets, event)
+  if (ok.length) {
+    state.lists.set(kind, event)
+    saveCache()
+    changed()
+  }
+  return ok.length
+}
+
+/** 削除を依頼する（flow.delete）。返り値は OK true を返したリレーの数。 */
+export async function requestDeletion(ids: string[]): Promise<number> {
+  const me = state.me
+  if (!me) throw new Error('no key')
+  const items = ids.map((id) => state.events.get(id)).filter((f): f is Found => !!f && f.event.pubkey === me)
+  if (!items.length) return 0
+  const template = deletionTemplate(
+    me,
+    items.map((f) => f.event),
+  )
+  const event = await sign(template)
+  const targets = [...items.flatMap((f) => f.relays), ...outbox(), ...AGGREGATORS]
+  const ok = await publish(targets, event)
+  if (ok.length) {
+    for (const f of items) state.deleted.add(f.event.id)
+    saveCache()
+    changed()
+  }
+  return ok.length
+}
+
+export function notify() {
+  changed()
+}
