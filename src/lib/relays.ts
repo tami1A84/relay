@@ -4,10 +4,10 @@
 import { SimplePool } from 'nostr-tools/pool'
 import type { Event, Filter } from 'nostr-tools'
 import { isValid as nip05IsValid } from 'nostr-tools/nip05'
-import { httpsOnly } from './format'
+import { httpsOnly, relayUrl } from './format'
 
 /**
- * プロフィールやリストを探すところ（アグリゲーターリレー）。「メッセージ」と同じ。
+ * インデクサーの初期値。読むときの一覧（indexers）の初期値であり、公開先（publish）にもこのまま使う。
  * 1か所だけだと古いイベントが返ることがあるので、まとめて問い合わせ、作者ごとにいちばん新しいものを使う。
  */
 export const AGGREGATORS = [
@@ -17,6 +17,27 @@ export const AGGREGATORS = [
   'wss://user.kindpag.es',
   'wss://indexer.coracle.social',
 ]
+
+const INDEXERS_KEY = 'relay:indexers'
+
+/**
+ * 読むときのインデクサー。この端末で編集した一覧（なければ初期値）。
+ * 公開先は AGGREGATORS のまま。インデクサーは公開しない（flow.publish）。
+ */
+export function indexers(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(INDEXERS_KEY) ?? 'null')
+    if (Array.isArray(v)) return [...new Set(v.map((x) => relayUrl(x)).filter((x): x is string => !!x))]
+  } catch {
+    /* 壊れた保存は初期値に戻す */
+  }
+  return [...AGGREGATORS]
+}
+
+/** この端末に保存する（「保存」を押したときだけ呼ぶ）。 */
+export function saveIndexers(urls: string[]) {
+  localStorage.setItem(INDEXERS_KEY, JSON.stringify(urls))
+}
 /** 受信用のリレー（kind:10050）が空のときの候補（オーナーの決定、「メッセージ」と同じ）。 */
 export const DEFAULT_INBOX = 'wss://yabu.me'
 
@@ -35,7 +56,7 @@ export function newest<T extends { created_at: number; id: string }>(events: T[]
 
 /** 置き換え可能なイベントの最新（アグリゲーター＋追加のリレー）。 */
 export async function fetchReplaceable(pubkey: string, kind: number, extra: string[] = []): Promise<Event | null> {
-  const events = await pool.querySync(uniq([...AGGREGATORS, ...extra]), { kinds: [kind], authors: [pubkey] }, { maxWait: 4000 })
+  const events = await pool.querySync(uniq([...indexers(), ...extra]), { kinds: [kind], authors: [pubkey] }, { maxWait: 4000 })
   return newest(events.filter((e) => e.pubkey === pubkey && e.kind === kind))
 }
 
@@ -45,7 +66,7 @@ export async function fetchReplaceables(
   kinds: number[],
   extra: string[] = [],
 ): Promise<Map<number, Event>> {
-  const events = await pool.querySync(uniq([...AGGREGATORS, ...extra]), { kinds, authors: [pubkey] }, { maxWait: 4500 })
+  const events = await pool.querySync(uniq([...indexers(), ...extra]), { kinds, authors: [pubkey] }, { maxWait: 4500 })
   const out = new Map<number, Event>()
   for (const k of kinds) {
     const e = newest(events.filter((x) => x.pubkey === pubkey && x.kind === k))

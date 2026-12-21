@@ -8,6 +8,7 @@ import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type Lis
 import {
   AGGREGATORS,
   cleanProfile,
+  indexers,
   fetchReplaceable,
   fetchReplaceables,
   publish,
@@ -141,7 +142,7 @@ function allNip65(): string[] {
 export function allListedRelays(): string[] {
   const out = new Set<string>()
   for (const l of LISTS) for (const e of entriesOf(l.kind)) out.add(e.url)
-  for (const u of AGGREGATORS) out.add(u)
+  for (const u of indexers()) out.add(u)
   return [...out]
 }
 
@@ -193,7 +194,7 @@ async function fetchLists() {
 
 /** 写真と投稿を探すリレー：自分の 10002 のすべて（読み・書きとも）とアグリゲーター（flow.delete）。 */
 export function eventRelays(): string[] {
-  return [...new Set([...allNip65(), ...AGGREGATORS])]
+  return [...new Set([...allNip65(), ...indexers()])]
 }
 
 /** 前回、写真と投稿を探したリレー。10002 が変わったら探し直す。 */

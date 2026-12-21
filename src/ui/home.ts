@@ -4,8 +4,7 @@ import { button, h, replaceChildren } from '../lib/dom'
 import { displayName, imageUrls, npub, relayLabel, shortNpub, textWithoutImages, timeLabel } from '../lib/format'
 import { check } from '../lib/health'
 import { icon } from '../lib/icons'
-import { listMeta, markLabel, OWN_CARDS, RELAY_SCREEN, relaySummary, summary, type Entry, type ListKind, type ListMeta } from '../lib/lists'
-import { AGGREGATORS } from '../lib/relays'
+import { listMeta, markLabel, OWN_CARDS, RELAY_SCREEN, relaySummary, summary, type ListMeta } from '../lib/lists'
 import { allListedRelays, entriesOf, loadEvents, notes, photos, refreshLists, state } from '../lib/store'
 import { avatar, copy, openMenu, statusView, topbar } from './common'
 
@@ -108,31 +107,27 @@ function previewRows(urls: { url: string; mark: string | null }[], max: number):
   return rows
 }
 
-/** リレーのカード：読み・書き、メッセージの受信用、検索、インデクサーの欄（pattern.home）。 */
+/**
+ * リレーのカード：読み・書きの欄だけを出す（pattern.home）。
+ * 受信用・検索・インデクサーは、頭の要約（読み n・書き n・受信用 n）と、リレーの画面で見る。
+ */
 function relayCard(): HTMLElement {
   const loaded = RELAY_SCREEN.every((k) => state.lists.has(k))
-  const byKind = new Map<ListKind, Entry[]>(RELAY_SCREEN.map((k) => [k, entriesOf(k)]))
-  const sub = loaded ? relaySummary(byKind.get(10002)!, byKind.get(10050)!) : ''
+  const nip65 = entriesOf(10002)
+  const sub = loaded ? relaySummary(nip65, entriesOf(10050)) : ''
   const sections: HTMLElement[] = []
-  for (const k of RELAY_SCREEN) {
-    const entries = byKind.get(k)!
-    if (!entries.length) continue
+  if (nip65.length)
     sections.push(
-      h('h3', { class: 'card-section' }, listMeta(k)!.section!),
+      h('h3', { class: 'card-section' }, listMeta(10002)!.section!),
       h(
         'ul',
         { class: 'relay-list' },
         previewRows(
-          entries.map((e) => ({ url: e.url, mark: k === 10002 ? markLabel(e) : null })),
-          k === 10002 ? PREVIEW_ROWS : 2,
+          nip65.map((e) => ({ url: e.url, mark: markLabel(e) })),
+          PREVIEW_ROWS,
         ),
       ),
     )
-  }
-  sections.push(
-    h('h3', { class: 'card-section' }, 'インデクサー'),
-    h('ul', { class: 'relay-list' }, previewRows(AGGREGATORS.map((url) => ({ url, mark: null })), 2)),
-  )
   return h(
     'a',
     { class: 'card glass', href: '#/relays', 'data-kind': '10002' },
