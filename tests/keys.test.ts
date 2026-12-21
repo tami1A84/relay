@@ -11,6 +11,14 @@ describe('パスキーの場所', () => {
     expect(rpIdFor('evilarelay.xyz')).toBe('evilarelay.xyz')
   })
 
+  it('relay.atwig.xyz だけ、4つのアプリで共通の atwig.xyz を使い、パスキーを作れる', () => {
+    expect(rpIdFor('relay.atwig.xyz')).toBe('atwig.xyz')
+    expect(rpIdFor('contact.atwig.xyz')).toBe('contact.atwig.xyz')
+    expect(passkeyHostAllowed('relay.atwig.xyz')).toBe(true)
+    expect(passkeyHostAllowed('contact.atwig.xyz')).toBe(false)
+    expect(passkeyHostAllowed('www.atwig.xyz')).toBe(false)
+  })
+
   it('本番とテストの場所でパスキーを作れる', () => {
     for (const host of ['www.arelay.xyz', 'arelay.xyz', 'relay-beta-one-20.vercel.app', 'localhost'])
       expect(passkeyHostAllowed(host)).toBe(true)

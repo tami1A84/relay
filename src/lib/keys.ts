@@ -13,8 +13,17 @@ export const PRODUCTION_DOMAIN = 'arelay.xyz'
  * ビルドの環境変数 VITE_PASSKEY_HOSTS（カンマ区切り）でも足せる。
  * ドメインが変わるとパスキーは引き継げない。
  */
+/**
+ * atwig.xyz への引っ越し（オーナーの決定、2026-12-21。連絡先 issue #20）。
+ * 4つのアプリ（連絡先・メッセージ・ポスト・リレー）を atwig.xyz のサブドメインにまとめ、パスキーを atwig.xyz の1つにする。
+ * relay.atwig.xyz で動くときだけ rpId を atwig.xyz にする。今のドメインでの動きは変えない。
+ */
+export const FAMILY_RP_ID = 'atwig.xyz'
+export const FAMILY_HOST = 'relay.atwig.xyz'
+
 export const PASSKEY_HOSTS = [
   'localhost',
+  FAMILY_HOST,
   PRODUCTION_DOMAIN,
   `www.${PRODUCTION_DOMAIN}`,
   'relay-beta-one-20.vercel.app',
@@ -30,6 +39,7 @@ export const PASSKEY_HOSTS = [
  */
 export function rpIdFor(host: string): string {
   const h = host.toLowerCase()
+  if (h === FAMILY_HOST) return FAMILY_RP_ID
   return h === PRODUCTION_DOMAIN || h.endsWith(`.${PRODUCTION_DOMAIN}`) ? PRODUCTION_DOMAIN : h
 }
 
