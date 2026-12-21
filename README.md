@@ -27,7 +27,7 @@ npm test         # リストの読み書き、削除の依頼、URL と画像の
 npm run build    # dist/ に書き出し
 ```
 
-本番のドメインでパスキーを使うには、ビルドの環境変数 `VITE_PASSKEY_HOSTS` にホスト名を入れます（カンマ区切り）。
+パスキーは `localhost` と実機テストの `relay-beta-one-20.vercel.app` で作れます。ほかのドメインで使うには、ビルドの環境変数 `VITE_PASSKEY_HOSTS` にホスト名を入れます（カンマ区切り）。
 
 ## 構成
 

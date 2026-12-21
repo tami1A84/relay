@@ -6,11 +6,13 @@ import type { Event, EventTemplate } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
 
 /**
- * パスキーを作ってよい場所。本番のドメインはオーナーが決め、ビルドの環境変数
- * VITE_PASSKEY_HOSTS（カンマ区切り）で足す。ドメインが変わるとパスキーは引き継げない。
+ * パスキーを作ってよい場所。relay-beta-one-20.vercel.app は実機テストの場所（オーナーの指定、2026-12-21）。
+ * 本番のドメインはオーナーが決め、ビルドの環境変数 VITE_PASSKEY_HOSTS（カンマ区切り）でも足せる。
+ * ドメインが変わるとパスキーは引き継げない。
  */
 export const PASSKEY_HOSTS = [
   'localhost',
+  'relay-beta-one-20.vercel.app',
   ...String(import.meta.env.VITE_PASSKEY_HOSTS ?? '')
     .split(',')
     .map((s: string) => s.trim().toLowerCase())
