@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blossomOrigins, blossomUrls, imageUrls, isPhoto, relayUrl, textWithoutImages } from '../src/lib/format'
+import { blobRef, blossomOrigins, blossomUrls, imageUrls, isPhoto, relayUrl, textWithoutImages } from '../src/lib/format'
 
 describe('relayUrl', () => {
   it('wss だけを受け付けてそろえる', () => {
@@ -42,6 +42,14 @@ describe('写真（Blossom のサーバーの画像だけ）', () => {
     expect(isPhoto({ kind: 20, content: '', tags: [['imeta', `url https://blossom.example/${HASH}`, 'm image/jpeg']] }, origins)).toBe(true)
     expect(isPhoto({ kind: 20, content: '', tags: [['imeta', 'url https://img.example/x.jpg', 'm image/jpeg']] }, origins)).toBe(false)
     expect(isPhoto({ kind: 20, content: '', tags: [] }, origins)).toBe(false)
+  })
+
+  it('画像のURLから、オリジンと sha256 を取り出す', () => {
+    const HASH = 'b1674191a88ec5cdd733e4240a81803105dc412d6c6708d53ab94fc248f4f553'
+    expect(blobRef(`https://blossom.example/${HASH.toUpperCase()}.png`)).toEqual({ origin: 'https://blossom.example', sha256: HASH })
+    expect(blobRef(`https://blossom.example/${HASH}`)).toEqual({ origin: 'https://blossom.example', sha256: HASH })
+    expect(blobRef('https://blossom.example/a/' + HASH + '.jpg')).toBeNull()
+    expect(blobRef('https://blossom.example/a.jpg')).toBeNull()
   })
 
   it('許可リストは kind:10063 の server タグ、https だけ、順番どおり', () => {

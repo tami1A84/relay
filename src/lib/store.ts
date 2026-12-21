@@ -2,7 +2,7 @@
 // 書き込みは saveList と requestDeletion だけ。どちらもユーザーが押したときにだけ呼ばれる。
 
 import type { Event } from 'nostr-tools'
-import { blossomOrigins, isPhoto, mergeProfile } from './format'
+import { blobRef, blossomOrigins, blossomUrls, isPhoto, mergeProfile } from './format'
 import { sign } from './keys'
 import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type ListKind } from './lists'
 import {
@@ -387,6 +387,72 @@ export async function requestDeletion(ids: string[]): Promise<number> {
     changed()
   }
   return ok.length
+}
+
+/**
+ * 写真の画像を Blossom のサーバーから消すよう依頼する（BUD-12：DELETE /<sha256>、認証は kind:24242 の署名）。
+ * ids の写真が指す画像のうち、消さない手元の投稿や写真がほかに使っているものは消さない。
+ * 1つの画像につき、1つの認証イベント（BUD-12：x タグを複数にして複数を消さない）。
+ */
+export async function requestBlobDeletion(ids: string[]): Promise<{ ok: number; failed: number }> {
+  const me = state.me
+  if (!me) throw new Error('no key')
+  const gone = new Set(ids)
+  const used = new Set<string>()
+  for (const f of state.events.values()) {
+    if (gone.has(f.event.id)) continue
+    for (const u of blossomUrls(f.event, state.blossomServers)) {
+      const r = blobRef(u)
+      if (r) used.add(`${r.origin} ${r.sha256}`)
+    }
+  }
+  const targets = new Map<string, { origin: string; sha256: string }>()
+  for (const id of ids) {
+    const f = state.events.get(id)
+    if (!f || f.event.pubkey !== me) continue
+    for (const u of blossomUrls(f.event, state.blossomServers)) {
+      const r = blobRef(u)
+      const key = r && `${r.origin} ${r.sha256}`
+      if (r && key && !used.has(key)) targets.set(key, r)
+    }
+  }
+  let ok = 0
+  let failed = 0
+  for (const { origin, sha256 } of targets.values()) {
+    // 署名できなければ（取り消しを含む）、残りは依頼していないものとして数える
+    let auth: string
+    try {
+      const now = Math.floor(Date.now() / 1000)
+      const signed = await sign({
+        kind: 24242,
+        created_at: now,
+        content: '写真を削除',
+        tags: [
+          ['t', 'delete'],
+          ['x', sha256],
+          ['expiration', String(now + 60)],
+        ],
+      })
+      auth = 'Nostr ' + btoa(JSON.stringify(signed))
+    } catch {
+      failed += targets.size - ok - failed
+      break
+    }
+    try {
+      const res = await fetch(`${origin}/${sha256}`, {
+        method: 'DELETE',
+        headers: { Authorization: auth },
+        mode: 'cors',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      })
+      if (res.ok) ok++
+      else failed++
+    } catch {
+      failed++
+    }
+  }
+  return { ok, failed }
 }
 
 export function notify() {

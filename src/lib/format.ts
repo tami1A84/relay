@@ -144,7 +144,14 @@ export function imageUrls(event: { kind: number; content: string; tags: string[]
   return out
 }
 
-const BLOB_PATH = /^\/[0-9a-f]{64}(\.[a-z0-9]+)?$/i
+const BLOB_PATH = /^\/([0-9a-f]{64})(\.[a-z0-9]+)?$/i
+
+/** Blossom の画像のURLから、オリジンと sha256 を取り出す（/<sha256> の形でなければ null）。 */
+export function blobRef(url: string): { origin: string; sha256: string } | null {
+  const u = new URL(url)
+  const m = BLOB_PATH.exec(u.pathname)
+  return m ? { origin: u.origin, sha256: m[1]!.toLowerCase() } : null
+}
 
 /** Blossom の許可リスト（kind:10063 の server タグ）のオリジン。https だけ、順番どおり。 */
 export function blossomOrigins(tags: string[][]): string[] {

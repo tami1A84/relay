@@ -5,7 +5,7 @@ import { append, button, h } from '../lib/dom'
 import { blossomUrls, cleanBody, fullTime, matchesQuery, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
 import { icon } from '../lib/icons'
 import type { Found } from '../lib/relays'
-import { entriesOf, loadEvents, notes, photos, requestDeletion, searchNotes, state } from '../lib/store'
+import { entriesOf, loadEvents, notes, photos, requestBlobDeletion, requestDeletion, searchNotes, state } from '../lib/store'
 import { confirmSheet, copy, errorSheet, openSheet, toast, topbar } from './common'
 import { isUserCancel } from './signin'
 
@@ -229,6 +229,8 @@ async function askDeletion(ids: string[], rerender: () => void) {
     selection.mode = null
     selection.ids.clear()
     toast('削除を依頼しました')
+    const blobs = await requestBlobDeletion(ids)
+    if (blobs.failed) errorSheet('画像の削除を依頼できなかったものがあります。もう一度お試しください。')
   } catch (e) {
     if (!isUserCancel(e)) errorSheet('削除を依頼できませんでした。もう一度お試しください。')
   } finally {
