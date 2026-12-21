@@ -13,7 +13,7 @@ materials:
 
 - 壁紙は `body` の背景に固定（`background-attachment` ではなく、`position: fixed` の要素）。面は `--sky-1`〜`--sky-4` の4色まで。
 - すりガラスは `background: var(--card-fill)`、`-webkit-backdrop-filter` と `backdrop-filter` に `var(--glass-filter)`、`box-shadow: var(--card-edge)`。`-webkit-` 付きを必ず併記する。
-- ガラスを使うのは、カード、上部のバー、シート、メニュー、選択中の下部のバーの5つだけ。
+- ガラスを使うのは、カード（初回の画面のボタンの面を含む）、上部のバー、シート、メニュー、選択中の下部のバー、その場の知らせ（「保存しました」）だけ。
 - カードの角は `--radius-card`。カードの中の行の面（編集の画面）は `--radius-group`。
 - `prefers-reduced-transparency` と `prefers-contrast: more` では、トークンの側で不透明な面に切り替わる。コンポーネントで上書きしない。
 - 1つのカードの頭（アイコン・見出し・要約）は、本文より少し濃い `--card-head` の帯にする。

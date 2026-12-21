@@ -47,6 +47,9 @@
   --avatar-fallback-bg: #8A9098;
   --avatar-fallback-fg: #FFFFFF;
   --avatar-ring: rgba(255, 255, 255, 0.9);
+  --avatar-ring-width: 2px;
+  --avatar-ring-hero: 4px;
+  --focus-width: 2px;
   --cloud-well: rgba(255, 255, 255, 0.38);  /* プロフィールの雲の窪み */
 
   /* ── 写真のない面、控えめなボタンの面 ── */

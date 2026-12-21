@@ -43,8 +43,8 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-width);
 }
 ul {
   list-style: none;
@@ -171,7 +171,7 @@ p {
   background: var(--avatar-fallback-bg);
   color: var(--avatar-fallback-fg);
   font: var(--text-headline);
-  box-shadow: 0 0 0 2px var(--avatar-ring);
+  box-shadow: 0 0 0 var(--avatar-ring-width) var(--avatar-ring);
 }
 .avatar img {
   width: 100%;
@@ -186,7 +186,7 @@ p {
   width: var(--avatar-hero);
   height: var(--avatar-hero);
   font: var(--text-hero);
-  box-shadow: 0 0 0 4px var(--avatar-ring);
+  box-shadow: 0 0 0 var(--avatar-ring-hero) var(--avatar-ring);
 }
 
 /* ── カードの並び（pattern.home） ───────────────── */
