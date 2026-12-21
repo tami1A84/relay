@@ -18,8 +18,10 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
       class: 'round',
       'aria-label': '再読み込み',
       onclick: () => {
-        void refreshLists().then(() => check(allListedRelays(), true))
-        void loadEvents()
+        void refreshLists().then(() => {
+          check(allListedRelays(), true)
+          void loadEvents()
+        })
       },
     },
     icon('reload'),

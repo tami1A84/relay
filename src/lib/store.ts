@@ -118,6 +118,7 @@ export function forget(pubkey: string) {
   state.events.clear()
   state.deleted.clear()
   state.eventsLoaded = state.eventsLoading = state.eventsDone = false
+  lastEventRelays = ''
 }
 
 // ── 読み取り ──
@@ -144,9 +145,17 @@ export function allListedRelays(): string[] {
   return [...out]
 }
 
-export async function refreshLists() {
+/** 読み込み中なら、その読み込みを待つ。 */
+let listsInFlight: Promise<void> | null = null
+export function refreshLists(): Promise<void> {
+  if (!state.me) return Promise.resolve()
+  if (!listsInFlight) listsInFlight = fetchLists().finally(() => (listsInFlight = null))
+  return listsInFlight
+}
+
+async function fetchLists() {
   const me = state.me
-  if (!me || state.listsLoading) return
+  if (!me) return
   state.listsLoading = true
   changed()
   try {
@@ -178,16 +187,32 @@ export async function refreshLists() {
     state.listsLoading = false
     changed()
   }
+  // 探したあとで 10002 が変わっていたら、写真と投稿を探し直す
+  if (state.eventsLoaded && lastEventRelays && lastEventRelays !== eventRelays().join(' ')) void loadEvents()
 }
 
-/** 写真と投稿（kind:1、kind:20）と、自分の削除の依頼（kind:5）。more なら、いまより前を100件。 */
+/** 写真と投稿を探すリレー：自分の 10002 のすべて（読み・書きとも）とアグリゲーター（flow.delete）。 */
+export function eventRelays(): string[] {
+  return [...new Set([...allNip65(), ...AGGREGATORS])]
+}
+
+/** 前回、写真と投稿を探したリレー。10002 が変わったら探し直す。 */
+let lastEventRelays = ''
+
+/**
+ * 写真と投稿（kind:1、kind:20）と、自分の削除の依頼（kind:5）。more なら、いまより前を100件。
+ * 10002 をまだ読んでいなければ、先に読む（読む前に探すと、アグリゲーターにしか問い合わせない）。
+ */
 export async function loadEvents(more = false) {
   const me = state.me
   if (!me || state.eventsLoading) return
+  if (!state.lists.has(10002) || state.listsLoading) await refreshLists()
+  if (state.me !== me || state.eventsLoading) return
   state.eventsLoading = true
   changed()
   try {
-    const relays = [...allNip65(), ...AGGREGATORS]
+    const relays = eventRelays()
+    if (!more) lastEventRelays = relays.join(' ')
     const oldest = sortedEvents().at(-1)?.event.created_at
     const filter = more && oldest ? { kinds: [1, 20], authors: [me], limit: 100, until: oldest - 1 } : { kinds: [1, 20], authors: [me], limit: 100 }
     const [found, deletions] = await Promise.all([

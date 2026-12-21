@@ -86,9 +86,12 @@ async function onSignOut() {
 function begin(pubkey: string) {
   start(pubkey)
   render()
-  void refreshLists().then(() => check(allListedRelays()))
   check(allListedRelays())
-  void loadEvents()
+  // 10002 を読んでから、そのリレーで写真と投稿を探す
+  void refreshLists().then(() => {
+    check(allListedRelays())
+    void loadEvents()
+  })
 }
 
 window.addEventListener('hashchange', () => {
