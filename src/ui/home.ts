@@ -1,7 +1,7 @@
 // ホーム（pattern.home）。iCloud.com の構図：空の壁紙に、プロフィールのカードと、アプリのカード。
 
 import { button, h, replaceChildren } from '../lib/dom'
-import { displayName, imageUrls, npub, relayLabel, shortNpub, textWithoutImages, timeLabel } from '../lib/format'
+import { blossomUrls, displayName, npub, relayLabel, shortNpub, textWithoutImages, timeLabel } from '../lib/format'
 import { check } from '../lib/health'
 import { icon } from '../lib/icons'
 import { listMeta, markLabel, OWN_CARDS, RELAY_SCREEN, relaySummary, summary, type Entry, type ListKind, type ListMeta } from '../lib/lists'
@@ -171,7 +171,7 @@ function countLabel(n: number, unit: string): string {
 function photosCard(): HTMLElement {
   const list = photos()
   const tiles = list.slice(0, 6).map((f) => {
-    const url = imageUrls(f.event)[0]
+    const url = blossomUrls(f.event, state.blossomServers)[0]
     return h(
       'span',
       { class: 'thumb' },
@@ -192,7 +192,7 @@ function notesCard(): HTMLElement {
     h(
       'li',
       { class: 'note-row' },
-      h('p', { class: 'note-text' }, textWithoutImages(f.event) || (imageUrls(f.event).length ? '写真' : '')),
+      h('p', { class: 'note-text' }, textWithoutImages(f.event)),
       h('span', { class: 'note-time' }, timeLabel(f.event.created_at)),
     ),
   )

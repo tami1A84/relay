@@ -2,7 +2,7 @@
 // 書き込みは saveList と requestDeletion だけ。どちらもユーザーが押したときにだけ呼ばれる。
 
 import type { Event } from 'nostr-tools'
-import { isPhoto, mergeProfile } from './format'
+import { blossomOrigins, isPhoto, mergeProfile } from './format'
 import { sign } from './keys'
 import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type ListKind } from './lists'
 import {
@@ -27,6 +27,8 @@ export interface State {
   events: Map<string, Found>
   /** 自分の kind:5 が指しているイベント。 */
   deleted: Set<string>
+  /** Blossom の許可リスト（kind:10063 の server、オリジン）。公開していなければ空。 */
+  blossomServers: string[]
   eventsLoaded: boolean
   eventsLoading: boolean
   eventsDone: boolean
@@ -40,6 +42,7 @@ export const state: State = {
   lists: new Map(),
   events: new Map(),
   deleted: new Set(),
+  blossomServers: [],
   eventsLoaded: false,
   eventsLoading: false,
   eventsDone: false,
@@ -72,6 +75,7 @@ interface Cache {
   lists: Record<string, Event | null>
   events: Found[]
   deleted: string[]
+  blossomServers?: string[]
 }
 
 function saveCache() {
@@ -83,6 +87,7 @@ function saveCache() {
     lists: Object.fromEntries([...state.lists].map(([k, v]) => [String(k), v])),
     events,
     deleted: [...state.deleted],
+    blossomServers: state.blossomServers,
   }
   try {
     localStorage.setItem(cacheKey(state.me), JSON.stringify(c))
@@ -101,6 +106,7 @@ export function start(pubkey: string) {
       for (const [k, v] of Object.entries(c.lists ?? {})) state.lists.set(Number(k) as ListKind, v)
       for (const f of c.events ?? []) state.events.set(f.event.id, f)
       state.deleted = new Set(c.deleted ?? [])
+      state.blossomServers = c.blossomServers ?? []
       state.eventsLoaded = state.events.size > 0
     }
   } catch {
@@ -117,6 +123,7 @@ export function forget(pubkey: string) {
   state.lists.clear()
   state.events.clear()
   state.deleted.clear()
+  state.blossomServers = []
   state.eventsLoaded = state.eventsLoading = state.eventsDone = false
   lastEventRelays = ''
 }
@@ -159,7 +166,7 @@ async function fetchLists() {
   state.listsLoading = true
   changed()
   try {
-    const got = await fetchReplaceables(me, [0, ...LISTS.map((l) => l.kind)], outbox())
+    const got = await fetchReplaceables(me, [0, ...LISTS.map((l) => l.kind), 10063], outbox())
     if (state.me !== me) return
     const kind0 = got.get(0)
     if (kind0 && (!state.profileEvent || kind0.created_at >= state.profileEvent.created_at)) {
@@ -176,6 +183,9 @@ async function fetchLists() {
           }
         })
     }
+    // Blossom の許可リスト。取れたときだけ入れ替える（取り逃しで写真が消えないように）
+    const servers = got.get(10063)
+    if (servers) state.blossomServers = blossomOrigins(servers.tags)
     for (const l of LISTS) {
       const fresh = got.get(l.kind) ?? null
       const cur = state.lists.get(l.kind)
@@ -250,7 +260,7 @@ export async function loadEvents(more = false) {
 export function sortedEvents(): Found[] {
   return [...state.events.values()].sort((a, b) => b.event.created_at - a.event.created_at)
 }
-export const photos = () => sortedEvents().filter((f) => isPhoto(f.event))
+export const photos = () => sortedEvents().filter((f) => isPhoto(f.event, state.blossomServers))
 export const notes = () => sortedEvents().filter((f) => f.event.kind === 1)
 
 /**

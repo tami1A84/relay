@@ -2,7 +2,7 @@
 
 import { nip19 } from 'nostr-tools'
 import { append, button, h } from '../lib/dom'
-import { cleanBody, fullTime, imageUrls, matchesQuery, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
+import { blossomUrls, cleanBody, fullTime, matchesQuery, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
 import { icon } from '../lib/icons'
 import type { Found } from '../lib/relays'
 import { entriesOf, loadEvents, notes, photos, requestDeletion, searchNotes, state } from '../lib/store'
@@ -20,7 +20,7 @@ let searching = false
 
 /** 一覧の絞り込みに使う文（本文。画像だけなら「写真」）。 */
 function searchText(f: Found): string {
-  return textWithoutImages(f.event) || (imageUrls(f.event).length ? '写真' : '')
+  return textWithoutImages(f.event) || (blossomUrls(f.event, state.blossomServers).length ? '写真' : '')
 }
 
 /** 投稿の検索の欄（pattern.events）。打つたびに手元で絞り込み、確定したら検索リレーにも問い合わせる。 */
@@ -141,7 +141,7 @@ function deletedBadge(f: Found) {
 }
 
 function tile(f: Found, selecting: boolean, pick: (f: Found) => void): HTMLElement {
-  const url = imageUrls(f.event)[0]
+  const url = blossomUrls(f.event, state.blossomServers)[0]
   const chosen = selection.ids.has(f.event.id)
   return button(
     {
@@ -159,7 +159,7 @@ function tile(f: Found, selecting: boolean, pick: (f: Found) => void): HTMLEleme
 function noteRow(f: Found, selecting: boolean, pick: (f: Found) => void): HTMLElement {
   const chosen = selection.ids.has(f.event.id)
   const text = textWithoutImages(f.event)
-  const pics = imageUrls(f.event).length
+  const pics = blossomUrls(f.event, state.blossomServers).length
   return h(
     'li',
     { 'data-text': searchText(f) },
@@ -189,7 +189,7 @@ function noteRow(f: Found, selecting: boolean, pick: (f: Found) => void): HTMLEl
 
 function detailSheet(f: Found, rerender: () => void) {
   const s = openSheet({ title: fullTime(f.event.created_at) })
-  const urls = imageUrls(f.event)
+  const urls = blossomUrls(f.event, state.blossomServers)
   const text = f.event.kind === 20 ? f.event.content : textWithoutImages(f.event)
   append(s.body, [
     urls.length

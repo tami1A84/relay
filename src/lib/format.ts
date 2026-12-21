@@ -144,10 +144,35 @@ export function imageUrls(event: { kind: number; content: string; tags: string[]
   return out
 }
 
-/** 写真として扱うか（flow.delete）：kind:20 か、画像の入った kind:1。 */
-export function isPhoto(event: { kind: number; content: string; tags: string[][] }): boolean {
-  if (event.kind === 20) return true
-  return event.kind === 1 && imageUrls(event).length > 0
+const BLOB_PATH = /^\/[0-9a-f]{64}(\.[a-z0-9]+)?$/i
+
+/** Blossom の許可リスト（kind:10063 の server タグ）のオリジン。https だけ、順番どおり。 */
+export function blossomOrigins(tags: string[][]): string[] {
+  const out: string[] = []
+  for (const t of tags) {
+    if (t[0] !== 'server' || !t[1]) continue
+    try {
+      const u = new URL(t[1].trim())
+      if (u.protocol === 'https:' && !out.includes(u.origin)) out.push(u.origin)
+    } catch {
+      /* 壊れた URL は飲む */
+    }
+  }
+  return out
+}
+
+/** Blossom のサーバーにある画像のURL：許可リストのオリジンで、パスが `/<sha256>`（拡張子つき可）。 */
+export function blossomUrls(event: { kind: number; content: string; tags: string[][] }, origins: string[]): string[] {
+  return imageUrls(event).filter((u) => {
+    const url = new URL(u)
+    return origins.includes(url.origin) && BLOB_PATH.test(url.pathname)
+  })
+}
+
+/** 写真として扱うか（flow.delete）：kind:20 か kind:1 で、Blossom の画像が1つ以上あるもの。 */
+export function isPhoto(event: { kind: number; content: string; tags: string[][] }, origins: string[]): boolean {
+  if (event.kind !== 20 && event.kind !== 1) return false
+  return blossomUrls(event, origins).length > 0
 }
 
 /** 本文から画像のURLを抜いた文（投稿の行のプレビュー用）。 */
