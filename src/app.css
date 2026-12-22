@@ -620,6 +620,11 @@ textarea.field {
 .field::placeholder {
   color: var(--label-tertiary);
 }
+/* 角丸の面の中の入力欄：フォーカスの輪は、面と同じ角丸で内側に描く（四角い輪を重ねない） */
+.group .field {
+  border-radius: var(--radius-group);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .sheet .field {
   padding: 0 var(--gap-lg);
   background: var(--fill-quiet);
@@ -809,14 +814,15 @@ textarea.field {
 }
 
 /* ── シート・メニュー・知らせ ───────────────────── */
+/* 下端はキーボードのすぐ上、高さは見えている範囲（src/lib/keyboard.ts が --kb・--vv-h を入れる） */
 .sheet {
   position: fixed;
-  inset: auto 0 0 0;
+  inset: auto 0 var(--kb, 0px) 0;
   width: 100%;
   max-width: var(--card-max);
-  max-height: calc(100dvh - var(--safe-top) - var(--gap-xl));
+  max-height: calc(var(--vv-h, 100dvh) - var(--safe-top) - var(--gap-xl));
   margin: 0 auto;
-  padding: var(--gap-lg) calc(var(--gap-lg) + var(--safe-right)) calc(var(--gap-lg) + var(--safe-bottom))
+  padding: var(--gap-lg) calc(var(--gap-lg) + var(--safe-right)) calc(var(--gap-lg) + var(--safe-bottom-open, var(--safe-bottom)))
     calc(var(--gap-lg) + var(--safe-left));
   border: 0;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
