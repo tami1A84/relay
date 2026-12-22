@@ -3,6 +3,7 @@
 import './app.css'
 import { h, replaceChildren } from './lib/dom'
 import { check, onHealth } from './lib/health'
+import { followKeyboard } from './lib/keyboard'
 import { currentPubkey, signOut } from './lib/keys'
 import { listMeta, RELAY_SCREEN, type ListKind } from './lib/lists'
 import { allListedRelays, forget, loadEvents, refreshLists, start, state, subscribe } from './lib/store'
@@ -138,6 +139,8 @@ window.addEventListener('pageshow', wake)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register('/sw.js')
 }
+
+followKeyboard()
 
 const me = currentPubkey()
 if (me) begin(me)
