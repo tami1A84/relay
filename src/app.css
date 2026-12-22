@@ -219,6 +219,23 @@ p {
 a.card:active {
   background: var(--card-pressed);
 }
+.home-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  padding: var(--gap-sm) var(--gap-sm) var(--gap-sm) var(--gap-lg);
+  grid-column: 1 / -1;
+  font: var(--text-label);
+  color: var(--label-secondary);
+}
+.home-notice p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.home-notice .text-button {
+  flex: none;
+}
 .card-head {
   display: flex;
   align-items: center;

@@ -179,3 +179,39 @@ function goBack(e: Event) {
     history.back()
   }
 }
+
+const HOME_NOTICE_KEY = 'relay:home-notice-dismissed'
+
+/**
+ * Safari のタブで開いているときだけ、ホーム画面への追加を一度だけ案内する（foundation.family、platform.safari）。
+ * 閉じたら、その端末では二度と出さない。空の上なので、雲（カード）の面に載せる。
+ */
+export function homeScreenNotice(): HTMLElement | null {
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+  if (standalone || !window.matchMedia('(display-mode: browser)').matches) return null
+  try {
+    if (localStorage.getItem(HOME_NOTICE_KEY)) return null
+  } catch {
+    /* 保存できない環境では、案内を出すだけにする */
+  }
+  const notice = h(
+    'aside',
+    { class: 'card glass home-notice', role: 'note' },
+    h('p', {}, 'Safariの共有メニューから「ホーム画面に追加」すると、データが消えにくくなります。'),
+    button(
+      {
+        class: 'text-button',
+        onclick: () => {
+          try {
+            localStorage.setItem(HOME_NOTICE_KEY, '1')
+          } catch {
+            /* 次に開いたときも案内が出るだけ */
+          }
+          notice.remove()
+        },
+      },
+      '閉じる',
+    ),
+  )
+  return notice
+}
