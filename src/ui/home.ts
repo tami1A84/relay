@@ -6,7 +6,7 @@ import { check } from '../lib/health'
 import { icon } from '../lib/icons'
 import { listMeta, markLabel, RELAY_SCREEN, relaySummary } from '../lib/lists'
 import { allListedRelays, entriesOf, loadEvents, notes, photos, refreshLists, state } from '../lib/store'
-import { avatar, copy, openMenu, statusView, topbar } from './common'
+import { avatar, copy, homeScreenNotice, openMenu, statusView, topbar } from './common'
 
 const PREVIEW_ROWS = 4
 
@@ -45,7 +45,7 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
     'div',
     { class: 'screen home' },
     topbar({ brand: true, right: h('div', { class: 'row-actions' }, reload, me_) }),
-    h('main', { class: 'cards' }, cards),
+    h('main', { class: 'cards' }, cards, homeScreenNotice()),
   )
 }
 
