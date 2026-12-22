@@ -13,6 +13,7 @@ materials:
 
 ## Rules
 
+- 知らない人の写真は自動で読み込まない。読み込むのは自分と、連絡先（kind:3 でフォローしている人）だけ。ほかの人は頭文字の円（`foundation.family`、オーナーの決定、2026-12-22）。
 - 名前の優先順位：`display_name` → `name` → 確認済みアドレスの@より前 → 省略したNostr ID（`npub1q3…8xk2`）。
 - 名前は1行、末尾を省略する。改行と制御文字は取り除く。
 - アバターは円。`object-fit: cover`、`decoding="async"`、`referrerpolicy="no-referrer"`。写真がなければ `--avatar-fallback-bg` の円に頭文字。

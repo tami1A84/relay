@@ -42,6 +42,7 @@ materials:
 
 - コピーは `navigator.clipboard.writeText()`。コピーしたら、その場に「コピーしました」と短く出す。
 - シートは `<dialog>` と `showModal()`、メニューは `popover`。
+- Safariのタブで開いている（`navigator.standalone !== true`）ときは、ホームのカードの並びの最下部に一度だけ「Safariの共有メニューから「ホーム画面に追加」すると、データが消えにくくなります。」を出す（閉じたら二度と出さない。オーナーの決定、2026-12-22。`foundation.family`）。
 
 ## Never
 
