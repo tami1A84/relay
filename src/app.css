@@ -918,37 +918,54 @@ body[data-screen='notes'] .toast {
   bottom: calc(var(--topbar) + var(--gap-xl) + var(--safe-bottom));
 }
 
-/* ── 初回の画面（flow.signin） ───────────────────── */
+/* ── 初回の画面（flow.signin）：4つのアプリで共通の形 ──
+   上の余白の真ん中にアイコンと名前、下にボタン2つ（主ボタン、テキストボタン）。お知らせはボタンの上に1行 */
 .signin {
   min-height: 100dvh;
   display: grid;
-  align-content: center;
-  justify-items: center;
+  grid-template-rows: 1fr auto;
   gap: var(--gap-xl);
   padding: calc(var(--gap-xl) + var(--safe-top)) calc(var(--inset-page) + var(--safe-right))
     calc(var(--gap-xl) + var(--safe-bottom)) calc(var(--inset-page) + var(--safe-left));
 }
 .signin-hero {
   display: grid;
+  place-content: center;
   justify-items: center;
   gap: var(--gap-lg);
+  text-align: center;
 }
 .signin-hero img {
-  width: calc(var(--avatar-hero) * 1.3);
-  height: calc(var(--avatar-hero) * 1.3);
+  width: var(--icon-welcome);
+  height: var(--icon-welcome);
   border-radius: var(--radius-app-icon);
   box-shadow: var(--app-icon-edge);
 }
 .signin-hero h1 {
-  font: var(--text-hero);
+  margin: 0;
+  font: var(--text-welcome);
 }
+/* 地が空色なので、ボタンの面はガラスにする（foundation.surface）。並びと幅は4つのアプリで同じ */
 .signin-actions {
   display: grid;
-  gap: var(--gap-sm);
+  gap: var(--gap-md);
   width: 100%;
   max-width: 22em;
+  margin: 0 auto;
   padding: var(--gap-lg);
   border-radius: var(--radius-card);
+}
+.signin-actions .text-button {
+  justify-self: center;
+}
+.signin-notice {
+  margin: 0;
+  font: var(--text-label);
+  color: var(--label-secondary);
+  text-align: center;
+}
+.signin-notice:empty {
+  display: none;
 }
 
 /* ── 動き ───────────────────────────── */

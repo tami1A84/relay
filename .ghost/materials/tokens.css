@@ -73,6 +73,7 @@
   --text-label: 400 0.8125rem/1.35 var(--font-ui);     /* 時刻、印、補足 */
   --text-mono: 400 0.875rem/1.4 var(--font-mono);      /* リレーURL、Nostr ID */
   --text-mono-small: 400 0.8125rem/1.35 var(--font-mono);
+  --text-welcome: 700 2.125rem/1.2 var(--font-ui);    /* 初回の画面のアプリ名（4つのアプリで共通） */
 
   /* ── 余白は5段 ───────────────────────────── */
   --gap-xs: 4px;
@@ -96,6 +97,7 @@
   --brand-icon: 28px;           /* 上部のバーのアイコン */
   --avatar-hero: 112px;         /* プロフィールのカード */
   --avatar-bar: 34px;           /* 上部のバー */
+  --icon-welcome: 112px;        /* 初回の画面のアプリアイコンの大きさ（4つのアプリで共通） */
   --card-max: 34em;
   --status-dot: 8px;
   --status-ring: 1.5px;
