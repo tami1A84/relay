@@ -88,7 +88,7 @@ export function signinScreen(onDone: Done) {
         h('img', { src: '/icons/icon-512.png', alt: '', width: 112, height: 112 }),
         h('h1', {}, 'リレー'),
       ),
-      h('div', { class: 'signin-actions' }, notice, start, existing),
+      h('div', { class: 'signin-actions glass' }, notice, start, existing),
     ),
   )
 }

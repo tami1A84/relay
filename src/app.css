@@ -939,17 +939,21 @@ body[data-screen='notes'] .toast {
   width: var(--icon-welcome);
   height: var(--icon-welcome);
   border-radius: var(--radius-app-icon);
+  box-shadow: var(--app-icon-edge);
 }
 .signin-hero h1 {
   margin: 0;
   font: var(--text-welcome);
 }
+/* 地が空色なので、ボタンの面はガラスにする（foundation.surface）。並びと幅は4つのアプリで同じ */
 .signin-actions {
   display: grid;
   gap: var(--gap-md);
   width: 100%;
   max-width: 22em;
   margin: 0 auto;
+  padding: var(--gap-lg);
+  border-radius: var(--radius-card);
 }
 .signin-actions .text-button {
   justify-self: center;
