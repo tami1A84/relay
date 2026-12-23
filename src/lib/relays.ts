@@ -136,6 +136,56 @@ export async function queryEach(relays: string[], filter: Filter, maxWait = 5000
   return out
 }
 
+/**
+ * リレーごとに、until を下げながら読む（1回の上限 page、最大 pages 回）。
+ * リレーの上限は1回の問い合わせごとにかかるので、多い kind はページを重ねないと古いものに届かない。
+ * complete は、どのリレーも pages 回のうちに終わりまで届いた（空か、新しいものがなかった）とき true。
+ */
+export async function queryEachPaged(
+  relays: string[],
+  filter: Filter,
+  opts: { page?: number; pages?: number; maxWait?: number } = {},
+): Promise<{ found: Map<string, Found>; complete: boolean }> {
+  const page = opts.page ?? 500
+  const pages = opts.pages ?? 4
+  const maxWait = opts.maxWait ?? 8000
+  const found = new Map<string, Found>()
+  let complete = true
+  await Promise.all(
+    uniq(relays).map(async (url) => {
+      let until = filter.until
+      const seen = new Set<string>()
+      for (let i = 0; i < pages; i++) {
+        let batch: Event[]
+        try {
+          batch = await pool.querySync([url], { ...filter, limit: page, ...(until !== undefined ? { until } : {}) }, { maxWait })
+        } catch {
+          return // 応答しないリレーは飛ばす
+        }
+        let oldest = Infinity
+        let fresh = 0
+        for (const e of batch) {
+          oldest = Math.min(oldest, e.created_at)
+          if (!seen.has(e.id)) {
+            seen.add(e.id)
+            fresh++
+          }
+          const cur = found.get(e.id)
+          if (!cur) found.set(e.id, { event: e, relays: [url] })
+          else if (!cur.relays.includes(url)) cur.relays.push(url)
+        }
+        // 何も返らない・新しいものがなければ、これより前はない。
+        // リレーによって1回の上限（NIP-11 の max_limit）が page より小さいので、件数が page に届かなくても続ける
+        if (!batch.length || !fresh || !Number.isFinite(oldest)) return
+        // 同じ秒のイベントを取りこぼさないよう until は oldest のまま（重なりは id でまとまる）
+        until = oldest
+        if (i === pages - 1) complete = false
+      }
+    }),
+  )
+  return { found, complete }
+}
+
 /** 送る。OK true を返したリレーの一覧。timeoutMs のあいだ返らなければ、そこまでの分。 */
 export async function publish(relays: string[], event: Event, timeoutMs = 12000): Promise<string[]> {
   const targets = uniq(relays)
