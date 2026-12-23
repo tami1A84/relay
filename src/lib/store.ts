@@ -13,6 +13,7 @@ import {
   fetchReplaceables,
   publish,
   queryEach,
+  queryEachPaged,
   verifyNip05,
   type Found,
   type Profile,
@@ -68,7 +69,8 @@ function changed() {
 // ── 端末への保存（鍵ごと） ──
 
 const cacheKey = (pk: string) => `relay:cache:${pk}`
-const MAX_CACHED_EVENTS = 200
+/** 端末に残す投稿の数（写真はすべて残す）。 */
+const MAX_CACHED_NOTES = 300
 
 interface Cache {
   profile: Profile | null
@@ -81,7 +83,11 @@ interface Cache {
 
 function saveCache() {
   if (!state.me) return
-  const events = sortedEvents().slice(0, MAX_CACHED_EVENTS)
+  // 写真はすべて、文字だけの投稿は新しいものから MAX_CACHED_NOTES 件
+  const all = sortedEvents()
+  const pics = new Set(photos().map((f) => f.event.id))
+  let notesLeft = MAX_CACHED_NOTES
+  const events = all.filter((f) => pics.has(f.event.id) || notesLeft-- > 0)
   const c: Cache = {
     profile: state.profile,
     profileEvent: state.profileEvent,
@@ -93,7 +99,14 @@ function saveCache() {
   try {
     localStorage.setItem(cacheKey(state.me), JSON.stringify(c))
   } catch {
-    /* 容量が足りなければ保存しない */
+    // 容量が足りなければ、写真と新しい投稿50件だけにして、もう一度
+    let left = 50
+    c.events = events.filter((f) => pics.has(f.event.id) || left-- > 0)
+    try {
+      localStorage.setItem(cacheKey(state.me), JSON.stringify(c))
+    } catch {
+      /* それでも足りなければ保存しない */
+    }
   }
 }
 
@@ -210,9 +223,14 @@ export function eventRelays(): string[] {
 /** 前回、写真と投稿を探したリレー。10002 が変わったら探し直す。 */
 let lastEventRelays = ''
 
+/** 1回の読み込みで、リレーごとに重ねるページ（1ページ最大500件）。 */
+const EVENT_PAGES = 4
+
 /**
- * 写真と投稿（kind:1、kind:20）と、自分の削除の依頼（kind:5）。more なら、いまより前を100件。
+ * 写真と投稿（kind:1、kind:20）と、自分の削除の依頼（kind:5）。more なら、いまより前を続けて読む。
  * 10002 をまだ読んでいなければ、先に読む（読む前に探すと、アグリゲーターにしか問い合わせない）。
+ * kind:20 と kind:1 は別々に、リレーごとにページを重ねて読む。まとめて新しい順に少しだけ読むと、
+ * 文字だけの投稿に押し出されて、写真が数件しか出ない。
  */
 export async function loadEvents(more = false) {
   const me = state.me
@@ -224,23 +242,38 @@ export async function loadEvents(more = false) {
   try {
     const relays = eventRelays()
     if (!more) lastEventRelays = relays.join(' ')
-    const oldest = sortedEvents().at(-1)?.event.created_at
-    const filter = more && oldest ? { kinds: [1, 20], authors: [me], limit: 100, until: oldest - 1 } : { kinds: [1, 20], authors: [me], limit: 100 }
-    const [found, deletions] = await Promise.all([
-      queryEach(relays, filter),
+    const oldestOf = (kind: number) =>
+      sortedEvents()
+        .filter((f) => f.event.kind === kind)
+        .at(-1)?.event.created_at
+    const filterFor = (kind: number) => {
+      const until = more ? oldestOf(kind) : undefined
+      return until !== undefined ? { kinds: [kind], authors: [me], until } : { kinds: [kind], authors: [me] }
+    }
+    const [pictures, texts, deletions] = await Promise.all([
+      queryEachPaged(relays, filterFor(20), { pages: EVENT_PAGES }),
+      queryEachPaged(relays, filterFor(1), { pages: EVENT_PAGES }),
       more ? Promise.resolve(null) : queryEach(relays, { kinds: [5], authors: [me], limit: 500 }, 4000),
     ])
     if (state.me !== me) return
+    const found = new Map([...texts.found, ...pictures.found])
     for (const [id, f] of found) {
       if (f.event.pubkey !== me) continue
       const cur = state.events.get(id)
       // 前に見つかったリレーは、取り直したら見つからなかったリレーとして入れ替える（最初の読み込みだけ）
       state.events.set(id, cur && more ? { event: f.event, relays: [...new Set([...cur.relays, ...f.relays])] } : f)
     }
-    if (!more) {
-      // 今回どこにも見つからなかった保存済みのものは、最新の100件より新しければ消えたとみなす
-      const newestFound = Math.min(...[...found.values()].map((f) => f.event.created_at))
-      for (const [id, f] of state.events) if (!found.has(id) && f.event.created_at >= newestFound) state.events.delete(id)
+    if (!more && found.size) {
+      // 今回読んだ範囲（kind ごとに、見つかったいちばん古いものより新しい）で見つからなかった保存済みのものは、消えたとみなす
+      for (const [kind, part] of [
+        [20, pictures],
+        [1, texts],
+      ] as const) {
+        if (!part.found.size) continue
+        const floor = Math.min(...[...part.found.values()].map((f) => f.event.created_at))
+        for (const [id, f] of state.events)
+          if (f.event.kind === kind && !part.found.has(id) && f.event.created_at > floor) state.events.delete(id)
+      }
     }
     if (deletions) {
       for (const f of deletions.values()) {
@@ -248,8 +281,8 @@ export async function loadEvents(more = false) {
         for (const t of f.event.tags) if (t[0] === 'e' && t[1]) state.deleted.add(t[1])
       }
     }
-    // どのリレーからも100件に届かなければ、これより前はない
-    state.eventsDone = found.size < 100
+    // どちらも、どのリレーでも終わりまで届いたら、これより前はない
+    state.eventsDone = pictures.complete && texts.complete
     state.eventsLoaded = true
     saveCache()
   } finally {

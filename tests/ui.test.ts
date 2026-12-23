@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/lib/relays', async (orig) => {
   const real = await orig<typeof import('../src/lib/relays')>()
-  return { ...real, queryEach: vi.fn(async () => new Map()), fetchReplaceables: vi.fn(async () => new Map()) }
+  return {
+    ...real,
+    queryEach: vi.fn(async () => new Map()),
+    queryEachPaged: vi.fn(async () => ({ found: new Map(), complete: true })),
+    fetchReplaceables: vi.fn(async () => new Map()),
+  }
 })
 vi.mock('../src/lib/health', async (orig) => {
   const real = await orig<typeof import('../src/lib/health')>()
