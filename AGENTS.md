@@ -13,7 +13,7 @@ npx @design-intelligence/ghost pull <当てはまるID…>
 ```
 
 - トークンの出どころは `.ghost/materials/tokens.css` だけです。色・角丸・余白・時間を直接書かないでください。
-- アプリアイコンの元の絵は `.ghost/materials/app-icon-source.jpg` です。描き直さないでください。
+- アプリアイコンの元の絵は `.ghost/materials/app-icon-source.jpg` です。描き直さないでください。ホーム画面のアイコンは白い地を残さず、`.ghost/materials/app-icon-square.jpg`・`app-icon-maskable.jpg` から `python3 scripts/build-icons.py` で書き出します。
 - 変更したら `npx @design-intelligence/ghost validate` と
   `npx @design-intelligence/ghost review --base "$(git merge-base origin/main HEAD)"` を実行してください。
 - 説明文は置きません。エラーと、削除の依頼の確認のときだけ1文出します。

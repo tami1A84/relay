@@ -162,7 +162,7 @@ export function topbar(opts: { back?: boolean; title?: string; right?: HTMLEleme
       ? h(
           'a',
           { class: 'brand', href: '#/' },
-          h('img', { src: '/icons/icon-192.png', alt: '', width: 28, height: 28 }),
+          h('img', { src: '/icons/art-192.png', alt: '', width: 28, height: 28 }),
           h('span', {}, 'リレー'),
         )
       : opts.back
