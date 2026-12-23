@@ -33,4 +33,4 @@ npm run build    # dist/ に書き出し
 - `src/lib/store.ts` — 状態、端末への保存、保存（`saveList`）と削除の依頼（`requestDeletion`）。
 - `src/lib/keys.ts` — Nosskey（パスキー）と NIP-07。秘密鍵をアプリのコードへ取り出さない。
 - `src/ui/` — ホーム、リレーとリストの編集、プロフィールの編集、写真と投稿、初回の画面。
-- `public/icons/` — `.ghost/materials/app-icon-source.jpg` から書き出したアイコン（32・180・192・512・512 maskable）。
+- `public/icons/` — `.ghost/materials/app-icon-square.jpg`・`app-icon-maskable.jpg` から `python3 scripts/build-icons.py` で書き出したアイコン（`art-*.png` はアプリの中で見せる元の絵）。
