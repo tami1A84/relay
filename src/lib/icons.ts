@@ -15,6 +15,7 @@ const PATHS: Record<string, string> = {
   close: 'M6 6l12 12M18 6 6 18',
   copy: 'M9 9h10v10H9V9ZM5 15V5h10',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
+  archive: 'M4 5.5h16v4H4v-4ZM5.5 9.5v9h13v-9M10 13h4',
 }
 
 export function icon(name: keyof typeof PATHS | string, extraClass = ''): SVGSVGElement {

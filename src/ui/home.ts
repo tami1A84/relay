@@ -6,6 +6,8 @@ import { check } from '../lib/health'
 import { icon } from '../lib/icons'
 import { listMeta, markLabel, RELAY_SCREEN, relaySummary } from '../lib/lists'
 import { allListedRelays, entriesOf, loadEvents, notes, photos, refreshLists, state } from '../lib/store'
+import { archive, loadArchive } from '../lib/archive'
+import { countByGroup } from '../lib/backup'
 import { avatar, copy, homeScreenNotice, openMenu, statusView, topbar } from './common'
 
 const PREVIEW_ROWS = 4
@@ -39,6 +41,7 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
     relayCard(),
     photosCard(),
     notesCard(),
+    archiveCard(),
   ]
 
   return h(
@@ -156,6 +159,25 @@ function photosCard(): HTMLElement {
     { class: 'card glass', href: '#/photos' },
     cardHead('photo', '写真', countLabel(list.length, '枚')),
     tiles.length ? h('div', { class: 'card-body thumbs' }, tiles) : null,
+  )
+}
+
+/** バックアップのカード：端末に保管した自分のイベントの数と、最後に集めた日（pattern.home）。 */
+function archiveCard(): HTMLElement {
+  if (!archive.loaded || archive.pubkey !== state.me) void loadArchive()
+  const total = archive.events.length
+  const sub = !archive.loaded ? '' : total ? `${total.toLocaleString('ja-JP')}件${archive.collectedAt ? `・${timeLabel(archive.collectedAt)}` : ''}` : '未保存'
+  const c = countByGroup(archive.events)
+  const parts = [
+    c.notes ? `投稿 ${c.notes.toLocaleString('ja-JP')}` : '',
+    c.pictures ? `写真 ${c.pictures.toLocaleString('ja-JP')}` : '',
+    total - c.notes - c.pictures > 0 ? `そのほか ${(total - c.notes - c.pictures).toLocaleString('ja-JP')}` : '',
+  ].filter(Boolean)
+  return h(
+    'a',
+    { class: 'card glass', href: '#/backup' },
+    cardHead('archive', 'バックアップ', sub),
+    parts.length ? h('div', { class: 'card-body' }, h('p', { class: 'archive-line' }, parts.join('・'))) : null,
   )
 }
 
