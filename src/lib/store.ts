@@ -4,6 +4,7 @@
 import type { Event } from 'nostr-tools'
 import { blobRef, blossomOrigins, blossomUrls, isPhoto, mergeProfile } from './format'
 import { sign } from './keys'
+import { forgetPictures } from './pictures'
 import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type ListKind } from './lists'
 import {
   AGGREGATORS,
@@ -131,6 +132,7 @@ export function start(pubkey: string) {
 
 export function forget(pubkey: string) {
   localStorage.removeItem(cacheKey(pubkey))
+  void forgetPictures()
   state.me = null
   state.profile = null
   state.profileEvent = null

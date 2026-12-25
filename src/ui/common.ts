@@ -5,6 +5,7 @@ import { button, h, replaceChildren } from '../lib/dom'
 import { icon } from '../lib/icons'
 import { displayName, initial } from '../lib/format'
 import { healthOf, infoBadges, infoOf } from '../lib/health'
+import { dropPicture, keepPicture } from '../lib/pictures'
 import { state } from '../lib/store'
 import { goHome } from '../lib/nav'
 
@@ -127,8 +128,18 @@ export function avatar(size: 'hero' | 'bar'): HTMLElement {
   const p = state.profile
   const fallback = () => replaceChildren(el, initial(displayName(me, p)).toUpperCase())
   if (p?.picture) {
-    const img = h('img', { src: p.picture, alt: '', decoding: 'async', referrerpolicy: 'no-referrer' })
-    img.addEventListener('error', fallback, { once: true })
+    const url = p.picture
+    const img = h('img', { src: url, alt: '', decoding: 'async', referrerpolicy: 'no-referrer' })
+    // 表示できた自分の写真は端末に残し、次はすぐ出す
+    img.addEventListener('load', () => void keepPicture(url), { once: true })
+    img.addEventListener(
+      'error',
+      () => {
+        void dropPicture(url)
+        fallback()
+      },
+      { once: true },
+    )
     replaceChildren(el, img)
   } else fallback()
   return el
