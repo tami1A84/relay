@@ -1,0 +1,139 @@
+// 保管庫の状態と操作（flow.backup）：自分のイベントをリレーから集めて端末に保管し、ほかのリレーへ送り直す。
+// 集めるのは読むだけ。送るのは、ユーザーが押したとき（保管庫の画面の「送る」と、リレーリストの保存のシートの「保存して送る」）だけ。
+
+import type { Event } from 'nostr-tools'
+import { verifyEvent } from 'nostr-tools/pure'
+import { selectForBackup, selectForBroadcast } from './backup'
+import { broadcast, queryEachPaged, type BroadcastResult } from './relays'
+import { eventRelays, notify, state } from './store'
+import { askPersist, readMeta, readVault, replaceVault } from './vault'
+
+export interface Archive {
+  pubkey: string | null
+  events: Event[]
+  collectedAt: number | null
+  asked: string[]
+  answered: string[]
+  loaded: boolean
+  /** いま動いていること（画面の1行） */
+  busy: null | { kind: 'collect' | 'send'; text: string }
+  /** 送った結果（リレーごと、新しいものが上） */
+  results: BroadcastResult[]
+}
+
+export const archive: Archive = {
+  pubkey: null,
+  events: [],
+  collectedAt: null,
+  asked: [],
+  answered: [],
+  loaded: false,
+  busy: null,
+  results: [],
+}
+
+/** 1回の集めで、リレーごとに重ねるページ（1ページ最大500件）。 */
+const COLLECT_PAGES = 20
+
+/** 保管庫を開く（鍵が変わったら読み直す）。 */
+export async function loadArchive(): Promise<void> {
+  const me = state.me
+  if (!me) return
+  if (archive.pubkey === me && archive.loaded) return
+  archive.pubkey = me
+  archive.loaded = false
+  try {
+    const [events, meta] = await Promise.all([readVault(me), readMeta(me)])
+    if (state.me !== me) return
+    archive.events = events.sort((a, b) => a.created_at - b.created_at)
+    archive.collectedAt = meta?.collectedAt ?? null
+    archive.asked = meta?.asked ?? []
+    archive.answered = meta?.answered ?? []
+  } catch {
+    archive.events = []
+  }
+  archive.loaded = true
+  notify()
+}
+
+export function resetArchive() {
+  Object.assign(archive, { pubkey: null, events: [], collectedAt: null, asked: [], answered: [], loaded: false, busy: null, results: [] })
+}
+
+function setBusy(b: Archive['busy']) {
+  archive.busy = b
+  notify()
+}
+
+/**
+ * 自分のイベントを、自分の 10002 のすべてのリレーとインデクサーから集めて保管する。
+ * 前に保管したものは残し、置き換え可能なものは最新に、削除を依頼したものは外す。
+ * relays を渡せばそのリレーから（リストを変える直前に、外すリレーも含めて読むため）。
+ */
+export async function collect(relays: string[] = eventRelays()): Promise<{ added: number; total: number; answered: string[] }> {
+  const me = state.me
+  if (!me) throw new Error('no key')
+  await loadArchive()
+  setBusy({ kind: 'collect', text: `リレー ${relays.length}件から集めています` })
+  try {
+    const { found } = await queryEachPaged(relays, { authors: [me] }, { pages: COLLECT_PAGES })
+    if (state.me !== me) return { added: 0, total: 0, answered: [] }
+    const answered = new Set<string>()
+    for (const f of found.values()) for (const r of f.relays) answered.add(r)
+    const before = new Set(archive.events.map((e) => e.id))
+    const merged = selectForBackup([...archive.events, ...[...found.values()].map((f) => f.event)], me)
+    const added = merged.filter((e) => !before.has(e.id)).length
+    const collectedAt = Math.floor(Date.now() / 1000)
+    await replaceVault(me, merged, { collectedAt, asked: relays, answered: [...answered] })
+    askPersist()
+    archive.events = merged
+    archive.collectedAt = collectedAt
+    archive.asked = relays
+    archive.answered = [...answered]
+    return { added, total: merged.length, answered: [...answered] }
+  } finally {
+    setBusy(null)
+  }
+}
+
+/**
+ * 保管したイベントを、リレーへ送り直す（署名はそのまま、新しい署名はしない）。
+ * 送る前に署名を確かめ直し、作者が自分でないもの・保護されたもの（NIP-70）は送らない。
+ */
+export async function sendTo(urls: string[]): Promise<BroadcastResult[]> {
+  const me = state.me
+  if (!me) throw new Error('no key')
+  await loadArchive()
+  const events = selectForBroadcast(archive.events.filter((e) => e.pubkey === me && verifyEvent(e)))
+  const out: BroadcastResult[] = []
+  try {
+    for (const [i, url] of urls.entries()) {
+      const label = urls.length > 1 ? `（${i + 1}/${urls.length}）` : ''
+      setBusy({ kind: 'send', text: `${url.replace(/^wss:\/\//, '')} に送っています${label} 0/${events.length}` })
+      const r = await broadcast(url, events, (done, total) => {
+        archive.busy = { kind: 'send', text: `${url.replace(/^wss:\/\//, '')} に送っています${label} ${done}/${total}` }
+        if (done === total || done % 25 === 0) notify()
+      })
+      out.push(r)
+      archive.results = [r, ...archive.results.filter((x) => x.url !== url)]
+    }
+    return out
+  } finally {
+    setBusy(null)
+  }
+}
+
+/** 結果の1行（foundation.voice）：「1,180件を受け取りました。20件は受け取られませんでした（rate-limited 12・blocked 8）」 */
+export function resultText(r: BroadcastResult): string {
+  if (r.unreachable) return 'つながりませんでした。'
+  const n = (x: number) => x.toLocaleString('ja-JP')
+  const parts = [`${n(r.ok)}件を受け取りました。`]
+  if (r.failed) {
+    const why = Object.entries(r.reasons)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `${k} ${n(v)}`)
+      .join('・')
+    parts.push(`${n(r.failed)}件は受け取られませんでした（${why}）。`)
+  }
+  return parts.join('')
+}

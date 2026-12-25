@@ -32,12 +32,13 @@ materials:
 - 高さは `100dvh` と `env(safe-area-inset-*)`。スクロールするのは文書（`body`）。
 - 押せる要素は `-webkit-tap-highlight-color: transparent` と `touch-action: manipulation`。
 - ホームのスクロール位置は、編集や一覧の画面から戻ったら元に戻す。戻り方は `foundation.motion`。
-- 画面は URL のハッシュで開ける（`#/`、`#/list/10002`、`#/photos`、`#/notes`）。スワイプで戻れる。
+- 画面は URL のハッシュで開ける（`#/`、`#/list/10002`、`#/photos`、`#/notes`、`#/backup`）。スワイプで戻れる。
 
 ### データとオフライン
 
 - 最後に読んだリスト、プロフィール、写真と投稿の一覧は、鍵（公開鍵）ごとに `localStorage`／IndexedDB に置く。
   起動したら、まず保存したものを出し（500ms以内）、それからリレーに取りに行く。
+- 保管した自分のイベント（`flow.backup`）は IndexedDB の `relay-vault`（`events` と `meta`）。localStorage には入りきらない。
 - Service Worker で骨組み（HTML、CSS、JS、アイコン）をキャッシュする。骨組みを変えたらキャッシュ名を上げる。
 - リレーの状態は `visibilitychange` と `pageshow` で確かめ直す（前回から1分以上たっていれば）。
 

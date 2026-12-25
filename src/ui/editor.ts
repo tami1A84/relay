@@ -9,8 +9,11 @@ import { check, healthOf, infoOf } from '../lib/health'
 import { icon } from '../lib/icons'
 import { listMeta, markLabel, parseList, sameEntries, type Entry, type ListKind } from '../lib/lists'
 import { DEFAULT_INBOX, indexers, saveIndexers } from '../lib/relays'
-import { ConflictError, saveList, state } from '../lib/store'
+import { ConflictError, eventRelays, saveList, state } from '../lib/store'
 import { confirmSheet, copy, errorSheet, openMenu, openSheet, statusView, toast, topbar } from './common'
+import { addedRelays } from '../lib/backup'
+import { archive, collect, sendTo } from '../lib/archive'
+import { chooseBroadcast, progressSheet, resultsSheet } from './archive'
 import { isUserCancel } from './signin'
 
 interface Draft {
@@ -60,10 +63,29 @@ export function editorScreen(
       ].join('')
       if (!(await confirmSheet(null, `${names}すべて削除して保存`))) return
     }
+    // 読み・書き（10002）に新しいリレーが入るなら、これまでのイベントも送るか聞く（flow.backup）
+    const nip65 = dirty.find((d) => d.kind === 10002)
+    const added = nip65 ? addedRelays(parseList(10002, nip65.base).map((e) => e.url), nip65.entries.map((e) => e.url)) : []
+    let broadcastTo: string[] = []
+    if (added.length) {
+      const choice = await chooseBroadcast(added)
+      if (!choice) return
+      if (choice === 'send') broadcastTo = added
+    }
     save.disabled = true
     save.textContent = '保存中'
     let saved = 0
+    const progress = broadcastTo.length ? progressSheet() : null
+    let collectFailed = false
     try {
+      // リストを変える前に、いまのリレー（外すリレーも含む）から自分のイベントを集めて保管する
+      if (broadcastTo.length) {
+        try {
+          await collect(eventRelays())
+        } catch {
+          collectFailed = true
+        }
+      }
       // Face IDは SDK のキャッシュ（60秒）のあいだ1回で済む
       for (const d of dirty) {
         const n = await saveList(d.kind, d.entries, d.base)
@@ -76,8 +98,18 @@ export function editorScreen(
         indexerDraft = null
         saved++
       }
-      toast('保存しました')
+      if (broadcastTo.length) {
+        if (!archive.events.length) {
+          progress?.close()
+          resultsSheet([], 'リストを保存しました。まだ何も保管していないので、新しいリレーには送りませんでした。')
+        } else {
+          const results = await sendTo(broadcastTo)
+          progress?.close()
+          resultsSheet(results, collectFailed ? 'リストを保存しました。いまのリレーから集められなかったので、前に保管した分を送りました。' : 'リストを保存しました。')
+        }
+      } else toast('保存しました')
     } catch (e) {
+      progress?.close()
       if (e instanceof ConflictError) {
         for (const d of dirty) if (!drafts.get(d.kind) || d === drafts.get(d.kind)) drafts.delete(d.kind)
         errorSheet('ほかのアプリで更新されています。読み込み直しました。')
@@ -86,6 +118,7 @@ export function editorScreen(
           saved ? '一部しか保存できませんでした。もう一度お試しください。' : '保存できませんでした。もう一度お試しください。',
         )
     } finally {
+      progress?.close()
       rerender()
     }
   })

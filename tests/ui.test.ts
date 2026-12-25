@@ -55,7 +55,7 @@ describe('画面', () => {
   it('ホームにカードが並び、名前はテキストのまま', () => {
     const el = homeScreen(() => {})
     const titles = [...el.querySelectorAll('.card-title')].map((x) => x.textContent)
-    expect(titles).toEqual(['リレー', '写真', '投稿'])
+    expect(titles).toEqual(['リレー', '写真', '投稿', 'バックアップ'])
     expect(el.querySelector('a.profile')!.getAttribute('href')).toBe('#/profile')
     const sections = [...el.querySelectorAll('.card-section')].map((x) => x.textContent)
     // リレーのカードは読み・書きの欄だけ（ほかの欄は要約と、リレーの画面で見る）
@@ -63,7 +63,7 @@ describe('画面', () => {
     expect(el.querySelector('.profile-name')!.textContent).toBe('<b>SHOHEI</b>')
     expect(el.querySelector('b')).toBeNull()
     const summaries = [...el.querySelectorAll('.card-summary')].map((x) => x.textContent)
-    expect(summaries).toEqual(['読み 2・書き 1・受信用 2', '1枚', '2件'])
+    expect(summaries).toEqual(['読み 2・書き 1・受信用 2', '1枚', '2件', ''])
     // 受信用のリレーはカードには出さない（読み・書きの欄だけ）
     expect(el.textContent).toContain('relay.damus.io')
     expect(el.textContent).not.toContain('relay.us.whitenoise.chat')

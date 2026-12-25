@@ -1027,3 +1027,42 @@ body[data-screen='notes'] .toast {
     box-shadow: inset 0 0 0 var(--status-ring) var(--status-wait);
   }
 }
+
+/* ── バックアップ（pattern.backup） ───────────────────── */
+.facts-group {
+  padding: var(--gap-md) var(--gap-lg);
+}
+.busy-line {
+  font: var(--text-label);
+  color: var(--label-secondary);
+  min-height: 1lh;
+  text-align: center;
+}
+.send-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: var(--hit-min);
+  padding: var(--gap-xs) var(--gap-xs) var(--gap-xs) var(--gap-lg);
+  border-top: 0.5px solid var(--separator);
+}
+.send-row:first-child {
+  border-top: 0;
+}
+.send-main {
+  display: grid;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+.send-result {
+  font: var(--text-label);
+  color: var(--label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.archive-line {
+  margin: 0;
+  font: var(--text-summary);
+  color: var(--label-secondary);
+}

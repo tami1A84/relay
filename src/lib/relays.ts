@@ -186,6 +186,106 @@ export async function queryEachPaged(
   return { found, complete }
 }
 
+export interface BroadcastResult {
+  url: string
+  /** OK true（すでに持っていた duplicate も含む） */
+  ok: number
+  /** 受け取られなかった数と、理由ごとの数（リレーの言葉のまま、先頭の語だけ） */
+  failed: number
+  reasons: Record<string, number>
+  /** つながらなかった */
+  unreachable: boolean
+}
+
+/** OK false の理由を、先頭の語（rate-limited、blocked、auth-required など）にまとめる。 */
+export function reasonKey(message: string): string {
+  const m = /^([a-z-]+):/.exec(message.trim())
+  if (m) return m[1]!
+  if (/timed out/i.test(message)) return 'timeout'
+  return 'error'
+}
+
+/**
+ * すでに署名されたイベントを、1つのリレーへ順に送り直す（flow.backup）。新しい署名はしない。
+ * rate-limited は少し待って2回まで送り直す。同じ理由で20件続けて断られたら、残りは送らずに断られた数に入れる。
+ */
+export async function broadcast(
+  url: string,
+  events: Event[],
+  onProgress?: (done: number, total: number) => void,
+  opts: { parallel?: number; waitMs?: number } = {},
+): Promise<BroadcastResult> {
+  const res: BroadcastResult = { url, ok: 0, failed: 0, reasons: {}, unreachable: false }
+  const fail = (key: string, n = 1) => {
+    res.failed += n
+    res.reasons[key] = (res.reasons[key] ?? 0) + n
+  }
+  let relay: Awaited<ReturnType<typeof pool.ensureRelay>>
+  try {
+    relay = await pool.ensureRelay(url, { connectionTimeout: 8000 })
+  } catch {
+    res.unreachable = true
+    fail('unreachable', events.length)
+    onProgress?.(events.length, events.length)
+    return res
+  }
+  const parallel = opts.parallel ?? 4
+  const waitMs = opts.waitMs ?? 2000
+  let next = 0
+  let doneCount = 0
+  let streakKey = ''
+  let streak = 0
+  let stopped: string | null = null
+  const sendOne = async (e: Event) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await relay.publish(e)
+        res.ok++
+        streak = 0
+        return
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        const key = reasonKey(msg)
+        if (key === 'duplicate') {
+          res.ok++
+          streak = 0
+          return
+        }
+        if (key === 'rate-limited' && attempt < 2) {
+          await new Promise((r) => setTimeout(r, waitMs * (attempt + 1)))
+          continue
+        }
+        fail(key)
+        if (key === streakKey) streak++
+        else {
+          streakKey = key
+          streak = 1
+        }
+        if (streak >= 20) stopped = key
+        return
+      }
+    }
+  }
+  const worker = async () => {
+    while (next < events.length) {
+      if (stopped) {
+        const rest = events.length - next
+        next = events.length
+        fail(stopped, rest)
+        doneCount += rest
+        onProgress?.(doneCount, events.length)
+        return
+      }
+      const e = events[next++]!
+      await sendOne(e)
+      doneCount++
+      onProgress?.(doneCount, events.length)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(parallel, Math.max(1, events.length)) }, worker))
+  return res
+}
+
 /** 送る。OK true を返したリレーの一覧。timeoutMs のあいだ返らなければ、そこまでの分。 */
 export async function publish(relays: string[], event: Event, timeoutMs = 12000): Promise<string[]> {
   const targets = uniq(relays)

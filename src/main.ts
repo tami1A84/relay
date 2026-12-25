@@ -13,6 +13,9 @@ import { clearDrafts, editorScreen } from './ui/editor'
 import { clearProfileDraft, profileScreen } from './ui/profile'
 import { eventsScreen } from './ui/events'
 import { homeScreen } from './ui/home'
+import { archiveScreen } from './ui/archive'
+import { resetArchive } from './lib/archive'
+import { clearVault } from './lib/vault'
 import { signinScreen } from './ui/signin'
 
 const app = document.getElementById('app')!
@@ -37,6 +40,7 @@ type Route =
   | { name: 'profile' }
   | { name: 'list'; kind: ListKind }
   | { name: 'photos' | 'notes' }
+  | { name: 'backup' }
 
 function route(): Route {
   const hash = location.hash.replace(/^#/, '') || '/'
@@ -50,6 +54,7 @@ function route(): Route {
   }
   if (hash === '/photos') return { name: 'photos' }
   if (hash === '/notes') return { name: 'notes' }
+  if (hash === '/backup') return { name: 'backup' }
   return { name: 'home' }
 }
 
@@ -81,6 +86,8 @@ function render() {
         ? editorScreen({ kinds: [r.kind], title: listMeta(r.kind)!.title }, render)
         : r.name === 'profile'
           ? profileScreen(render)
+          : r.name === 'backup'
+            ? archiveScreen(render)
           : r.name === 'photos' || r.name === 'notes'
             ? eventsScreen(r.name, render)
             : homeView()
@@ -113,7 +120,11 @@ async function onSignOut() {
   if (!(await confirmSheet(null, 'サインアウト'))) return
   const me = state.me
   signOut()
-  if (me) forget(me)
+  if (me) {
+    forget(me)
+    void clearVault(me).catch(() => undefined)
+  }
+  resetArchive()
   clearDrafts()
   clearProfileDraft()
   homeCache = null
