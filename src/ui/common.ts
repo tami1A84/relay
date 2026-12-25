@@ -6,6 +6,7 @@ import { icon } from '../lib/icons'
 import { displayName, initial } from '../lib/format'
 import { healthOf, infoBadges, infoOf } from '../lib/health'
 import { state } from '../lib/store'
+import { goHome } from '../lib/nav'
 
 export interface Sheet {
   dialog: HTMLDialogElement
@@ -173,11 +174,10 @@ export function topbar(opts: { back?: boolean; title?: string; right?: HTMLEleme
   )
 }
 
+/** 戻る：ホームから開いたときは履歴を1つ戻り、直接開いたときはホームに置き換える（nav.ts）。 */
 function goBack(e: Event) {
-  if (history.length > 1 && sessionStorage.getItem('relay:inapp') === '1') {
-    e.preventDefault()
-    history.back()
-  }
+  e.preventDefault()
+  goHome()
 }
 
 const HOME_NOTICE_KEY = 'relay:home-notice-dismissed'

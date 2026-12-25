@@ -6,6 +6,7 @@ import { check, onHealth } from './lib/health'
 import { followKeyboard } from './lib/keyboard'
 import { currentPubkey, signOut } from './lib/keys'
 import { listMeta, RELAY_SCREEN, type ListKind } from './lib/lists'
+import { nav, noteRoute, scrollFor } from './lib/nav'
 import { allListedRelays, forget, loadEvents, refreshLists, start, state, subscribe } from './lib/store'
 import { confirmSheet, fillStatus } from './ui/common'
 import { clearDrafts, editorScreen } from './ui/editor'
@@ -15,8 +16,20 @@ import { homeScreen } from './ui/home'
 import { signinScreen } from './ui/signin'
 
 const app = document.getElementById('app')!
-const homeScroll = { y: 0 }
-let lastHash = location.hash
+
+// スクロール位置はアプリが戻す（Safari の自動の復元と重なって跳ねないように）
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
+
+/** 最後に描いた画面（ハッシュと名前）。ハッシュが変わったら、画面が変わった。 */
+let lastRouteKey = ''
+let lastRouteName: string | null = null
+
+/**
+ * ホームの画面は、データが変わっていなければ作り直さずに使い回す。
+ * Safari のスワイプで戻ったとき、スワイプ中に見えていたホームと同じものがそのまま出る（写真の読み込み直しやちらつきがない）。
+ */
+let storeVersion = 0
+let homeCache: { el: HTMLElement; version: number } | null = null
 
 type Route =
   | { name: 'home' }
@@ -43,9 +56,18 @@ function route(): Route {
 function render() {
   if (!state.me) return
   const r = route()
+  const routeKey = location.hash || '#/'
+  const fresh = routeKey !== lastRouteKey
+  // 画面が変わるとき（スワイプで戻ったときも）は、開いているシートを閉じてから描く
+  if (fresh) for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) d.close()
+  // 同じ画面のまま、ダイアログを開いている間は作り直さない（入力やスクロールを壊さない）
+  else if (document.querySelector('dialog[open]')) return
+  const prevName = lastRouteName
+  const y = window.scrollY
+  if (fresh) noteRoute(prevName, r.name, y, lastRouteKey === '')
+  lastRouteKey = routeKey
+  lastRouteName = r.name
   document.body.dataset.screen = r.name
-  // ダイアログを開いている間は、下の画面を作り直さない（入力やスクロールを壊さない）
-  if (document.querySelector('dialog[open]')) return
   const active = document.activeElement as HTMLInputElement | null
   // 入力中の欄は、作り直したあとも同じ欄にフォーカスを戻す（data-key か data-kind で探す）
   const typing =
@@ -61,8 +83,11 @@ function render() {
           ? profileScreen(render)
           : r.name === 'photos' || r.name === 'notes'
             ? eventsScreen(r.name, render)
-            : homeScreen(onSignOut)
-  replaceChildren(app, next)
+            : homeView()
+  if (app.firstChild !== next) replaceChildren(app, next)
+  // 画面が変わったら：ホームは離れたときの位置、ほかは先頭。同じ画面の描き直しは、いまの位置のまま。
+  // どちらも描いた直後に戻す（1コマ遅れると、先頭が一瞬見えて跳ねる）
+  window.scrollTo(0, fresh ? scrollFor(prevName, r.name) : y)
   if (typing) {
     const sel = typing.key ? `[data-key="${typing.key}"]` : typing.kind ? `[data-kind="${typing.kind}"]` : null
     const again = sel ? app.querySelector<HTMLInputElement>(`input${sel}, textarea${sel}`) : null
@@ -73,6 +98,17 @@ function render() {
   }
 }
 
+/** ホーム：データが変わっていなければ前の画面を使い回し、状態の点だけ新しくする。 */
+function homeView(): HTMLElement {
+  if (homeCache && homeCache.version === storeVersion) {
+    for (const el of homeCache.el.querySelectorAll<HTMLElement>('.status')) if (el.dataset.relay) fillStatus(el, el.dataset.relay)
+    return homeCache.el
+  }
+  const el = homeScreen(onSignOut)
+  homeCache = { el, version: storeVersion }
+  return el
+}
+
 async function onSignOut() {
   if (!(await confirmSheet(null, 'サインアウト'))) return
   const me = state.me
@@ -80,6 +116,11 @@ async function onSignOut() {
   if (me) forget(me)
   clearDrafts()
   clearProfileDraft()
+  homeCache = null
+  nav.fromHome = false
+  nav.homeScroll = null
+  lastRouteKey = ''
+  lastRouteName = null
   location.hash = '#/'
   signinScreen(begin)
 }
@@ -95,19 +136,12 @@ function begin(pubkey: string) {
   })
 }
 
-window.addEventListener('hashchange', () => {
-  const was = lastHash
-  lastHash = location.hash
-  sessionStorage.setItem('relay:inapp', '1')
-  if (!was || was === '#/' || was === '') homeScroll.y = window.scrollY
-  render()
-  if (route().name === 'home') requestAnimationFrame(() => window.scrollTo(0, homeScroll.y))
-  else window.scrollTo(0, 0)
-})
+window.addEventListener('hashchange', () => render())
 
 // 入力中は、読み込みの知らせで画面を作り直さない（離れたら作り直す）
 let pending = false
 subscribe(() => {
+  storeVersion++
   const a = document.activeElement
   if (a && app.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) {
     if (pending) return
