@@ -1066,3 +1066,20 @@ body[data-screen='notes'] .toast {
   font: var(--text-summary);
   color: var(--label-secondary);
 }
+
+/* ── 空の上に直接置く文字とボタン（foundation.color） ──
+   空の上では、灰色の文字も、控えめなボタンの淡い面も読めない（4.5:1に届かない）。
+   シートやカードの中と同じ見た目にするため、行の面（--group）に載せる。 */
+.editor-main > .secondary:not(:disabled),
+.events-main .secondary.more:not(:disabled) {
+  background: var(--group);
+  box-shadow: var(--card-edge);
+}
+.editor-section > .section-label,
+.editor-main > .busy-line:not(:empty) {
+  justify-self: start;
+  margin-inline-start: var(--gap-sm);
+  padding: var(--gap-xs) var(--gap-sm);
+  border-radius: var(--radius-control);
+  background: var(--group);
+}

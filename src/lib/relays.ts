@@ -140,17 +140,20 @@ export async function queryEach(relays: string[], filter: Filter, maxWait = 5000
  * リレーごとに、until を下げながら読む（1回の上限 page、最大 pages 回）。
  * リレーの上限は1回の問い合わせごとにかかるので、多い kind はページを重ねないと古いものに届かない。
  * complete は、どのリレーも pages 回のうちに終わりまで届いた（空か、新しいものがなかった）とき true。
+ * stopped は、pages 回で終わりまで届かなかったリレー。
  */
 export async function queryEachPaged(
   relays: string[],
   filter: Filter,
-  opts: { page?: number; pages?: number; maxWait?: number } = {},
-): Promise<{ found: Map<string, Found>; complete: boolean }> {
+  opts: { page?: number; pages?: number; maxWait?: number; onProgress?: (found: number) => void } = {},
+): Promise<{ found: Map<string, Found>; complete: boolean; stopped: string[] }> {
   const page = opts.page ?? 500
   const pages = opts.pages ?? 4
   const maxWait = opts.maxWait ?? 8000
   const found = new Map<string, Found>()
   let complete = true
+  /** pages 回読んでも終わりまで届かなかったリレー */
+  const stopped: string[] = []
   await Promise.all(
     uniq(relays).map(async (url) => {
       let until = filter.until
@@ -174,16 +177,20 @@ export async function queryEachPaged(
           if (!cur) found.set(e.id, { event: e, relays: [url] })
           else if (!cur.relays.includes(url)) cur.relays.push(url)
         }
+        opts.onProgress?.(found.size)
         // 何も返らない・新しいものがなければ、これより前はない。
         // リレーによって1回の上限（NIP-11 の max_limit）が page より小さいので、件数が page に届かなくても続ける
         if (!batch.length || !fresh || !Number.isFinite(oldest)) return
         // 同じ秒のイベントを取りこぼさないよう until は oldest のまま（重なりは id でまとまる）
         until = oldest
-        if (i === pages - 1) complete = false
+        if (i === pages - 1) {
+          complete = false
+          stopped.push(url)
+        }
       }
     }),
   )
-  return { found, complete }
+  return { found, complete, stopped }
 }
 
 export interface BroadcastResult {

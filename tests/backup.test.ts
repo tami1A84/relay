@@ -72,4 +72,14 @@ describe('送るイベントと、新しいリレー', () => {
     expect(text.trim().split('\n').map((l) => JSON.parse(l).id)).toEqual([list[0]!.id, list[1]!.id])
     expect(toJsonl([])).toBe('')
   })
+
+  it('写真は写真の画面と同じ数え方：kind:20 と、Blossom の画像がある kind:1', () => {
+    const sha = 'ab'.repeat(32)
+    const photoPost = { ...ev(1, 7), content: `今日 https://blossom.example/${sha}.jpg` }
+    const otherImage = { ...ev(1, 8), content: 'https://other.example/a.jpg' }
+    const list = [ev(1, 1), ev(20, 2), photoPost, otherImage]
+    expect(countByGroup(list, ['https://blossom.example'])).toMatchObject({ notes: 2, pictures: 2 })
+    // Blossom のサーバーを公開していなければ、kind:1 は投稿のまま
+    expect(countByGroup(list)).toMatchObject({ notes: 3, pictures: 1 })
+  })
 })

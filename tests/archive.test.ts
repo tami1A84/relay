@@ -23,6 +23,19 @@ const relayData: Record<string, Event[]> = {
   'wss://old.example': [onlyOld, both, gone, del, prot, nip65],
   'wss://keep.example': [both, nip65],
 }
+/** 1回に返す上限（NIP-11 の max_limit）が小さいリレー */
+const relayLimit: Record<string, number> = {}
+let manySeq = 0
+const many = (n: number): Event[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: 'f' + (++manySeq).toString(16).padStart(63, '0'),
+    pubkey: me,
+    kind: 1,
+    created_at: 1000 + i,
+    content: `${i}`,
+    tags: [],
+    sig: '0'.repeat(128),
+  }))
 
 vi.mock('../src/lib/relays', async (orig) => {
   const real = await orig<typeof import('../src/lib/relays')>()
@@ -32,13 +45,14 @@ vi.mock('../src/lib/relays', async (orig) => {
 import { archive, collect, resetArchive, resultText, sendTo } from '../src/lib/archive'
 import { pool, reasonKey } from '../src/lib/relays'
 import { refreshLists, start } from '../src/lib/store'
-import { readVault } from '../src/lib/vault'
+import { clearVault, readVault } from '../src/lib/vault'
 
 /** 送り先のリレーの役：受け取ったイベントと、返す OK。 */
 const received: Record<string, string[]> = {}
 let behave: (url: string, e: Event, attempt: number) => string | null = () => null
 
 beforeEach(async () => {
+  await clearVault(me)
   resetArchive()
   localStorage.clear()
   for (const k of Object.keys(received)) delete received[k]
@@ -48,7 +62,7 @@ beforeEach(async () => {
     return (relayData[url] ?? [])
       .filter((e) => (!f.authors || f.authors.includes(e.pubkey)) && (f.until === undefined || e.created_at <= f.until))
       .sort((a, b) => b.created_at - a.created_at)
-      .slice(0, f.limit ?? 500)
+      .slice(0, Math.min(f.limit ?? 500, relayLimit[url] ?? Infinity))
   })
   const attempts = new Map<string, number>()
   vi.spyOn(pool, 'ensureRelay').mockImplementation(async (url: string) => {
@@ -78,6 +92,28 @@ describe('自分のイベントを集めて保管する', () => {
     expect(new Set(r.answered)).toEqual(new Set(['wss://old.example', 'wss://keep.example']))
     // もう一度集めても増えない
     expect((await collect()).added).toBe(0)
+  })
+})
+
+describe('古いものまで集める', () => {
+  it('1回に5件しか返さないリレーでも、20ページで止めずに最後まで集める', async () => {
+    relayData['wss://small.example'] = many(600)
+    relayLimit['wss://small.example'] = 5
+    await collect(['wss://small.example'])
+    expect(archive.events.length).toBe(600)
+    expect(archive.stopped).toEqual([])
+  })
+
+  it('上限まで読んでも終わらなかったリレーと、見つからなかったリレーを覚えておく', async () => {
+    relayData['wss://huge.example'] = many(300)
+    relayLimit['wss://huge.example'] = 2
+    relayData['wss://empty.example'] = []
+    await collect(['wss://huge.example', 'wss://empty.example'])
+    expect(archive.stopped).toEqual(['wss://huge.example'])
+    expect(archive.answered).toEqual(['wss://huge.example'])
+    expect(archive.asked).toEqual(['wss://huge.example', 'wss://empty.example'])
+    // 1ページ目は2件、その先は重なる1件を除いて1件ずつ。200ページで止まる
+    expect(archive.events.length).toBe(201)
   })
 })
 

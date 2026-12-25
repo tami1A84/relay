@@ -14,6 +14,7 @@ export interface Archive {
   collectedAt: number | null
   asked: string[]
   answered: string[]
+  stopped: string[]
   loaded: boolean
   /** いま動いていること（画面の1行） */
   busy: null | { kind: 'collect' | 'send'; text: string }
@@ -27,13 +28,14 @@ export const archive: Archive = {
   collectedAt: null,
   asked: [],
   answered: [],
+  stopped: [],
   loaded: false,
   busy: null,
   results: [],
 }
 
 /** 1回の集めで、リレーごとに重ねるページ（1ページ最大500件）。 */
-const COLLECT_PAGES = 20
+const COLLECT_PAGES = 200
 
 /** 保管庫を開く（鍵が変わったら読み直す）。 */
 export async function loadArchive(): Promise<void> {
@@ -49,6 +51,7 @@ export async function loadArchive(): Promise<void> {
     archive.collectedAt = meta?.collectedAt ?? null
     archive.asked = meta?.asked ?? []
     archive.answered = meta?.answered ?? []
+    archive.stopped = meta?.stopped ?? []
   } catch {
     archive.events = []
   }
@@ -57,7 +60,7 @@ export async function loadArchive(): Promise<void> {
 }
 
 export function resetArchive() {
-  Object.assign(archive, { pubkey: null, events: [], collectedAt: null, asked: [], answered: [], loaded: false, busy: null, results: [] })
+  Object.assign(archive, { pubkey: null, events: [], collectedAt: null, asked: [], answered: [], stopped: [], loaded: false, busy: null, results: [] })
 }
 
 function setBusy(b: Archive['busy']) {
@@ -74,9 +77,14 @@ export async function collect(relays: string[] = eventRelays()): Promise<{ added
   const me = state.me
   if (!me) throw new Error('no key')
   await loadArchive()
-  setBusy({ kind: 'collect', text: `リレー ${relays.length}件から集めています` })
+  const label = `リレー ${relays.length}件から集めています`
+  setBusy({ kind: 'collect', text: label })
   try {
-    const { found } = await queryEachPaged(relays, { authors: [me] }, { pages: COLLECT_PAGES })
+    const { found, stopped } = await queryEachPaged(
+      relays,
+      { authors: [me] },
+      { pages: COLLECT_PAGES, onProgress: (n) => setBusy({ kind: 'collect', text: `${label}（${n.toLocaleString('ja-JP')}件）` }) },
+    )
     if (state.me !== me) return { added: 0, total: 0, answered: [] }
     const answered = new Set<string>()
     for (const f of found.values()) for (const r of f.relays) answered.add(r)
@@ -84,12 +92,13 @@ export async function collect(relays: string[] = eventRelays()): Promise<{ added
     const merged = selectForBackup([...archive.events, ...[...found.values()].map((f) => f.event)], me)
     const added = merged.filter((e) => !before.has(e.id)).length
     const collectedAt = Math.floor(Date.now() / 1000)
-    await replaceVault(me, merged, { collectedAt, asked: relays, answered: [...answered] })
+    await replaceVault(me, merged, { collectedAt, asked: relays, answered: [...answered], stopped })
     askPersist()
     archive.events = merged
     archive.collectedAt = collectedAt
     archive.asked = relays
     archive.answered = [...answered]
+    archive.stopped = stopped
     return { added, total: merged.length, answered: [...answered] }
   } finally {
     setBusy(null)

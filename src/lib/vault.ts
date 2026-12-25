@@ -13,6 +13,8 @@ interface Meta {
   /** 最後に集めたとき、問い合わせたリレーと、応答したリレー */
   asked: string[]
   answered: string[]
+  /** 読める上限まで読んでも、古いほうの終わりに届かなかったリレー */
+  stopped?: string[]
 }
 
 let dbp: Promise<IDBDatabase> | null = null
