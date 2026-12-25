@@ -31,7 +31,7 @@ materials:
 
 - 高さは `100dvh` と `env(safe-area-inset-*)`。スクロールするのは文書（`body`）。
 - 押せる要素は `-webkit-tap-highlight-color: transparent` と `touch-action: manipulation`。
-- ホームのスクロール位置は、編集や一覧の画面から戻ったら元に戻す。
+- ホームのスクロール位置は、編集や一覧の画面から戻ったら元に戻す。戻り方は `foundation.motion`。
 - 画面は URL のハッシュで開ける（`#/`、`#/list/10002`、`#/photos`、`#/notes`）。スワイプで戻れる。
 
 ### データとオフライン
