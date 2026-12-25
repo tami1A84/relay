@@ -167,7 +167,7 @@ function archiveCard(): HTMLElement {
   if (!archive.loaded || archive.pubkey !== state.me) void loadArchive()
   const total = archive.events.length
   const sub = !archive.loaded ? '' : total ? `${total.toLocaleString('ja-JP')}件${archive.collectedAt ? `・${timeLabel(archive.collectedAt)}` : ''}` : '未保存'
-  const c = countByGroup(archive.events)
+  const c = countByGroup(archive.events, state.blossomServers)
   const parts = [
     c.notes ? `投稿 ${c.notes.toLocaleString('ja-JP')}` : '',
     c.pictures ? `写真 ${c.pictures.toLocaleString('ja-JP')}` : '',

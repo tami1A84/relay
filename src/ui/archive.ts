@@ -14,7 +14,7 @@ const n = (x: number) => x.toLocaleString('ja-JP')
 export function archiveScreen(rerender: () => void): HTMLElement {
   if (!archive.loaded || archive.pubkey !== state.me) void loadArchive()
   const busy = !!archive.busy
-  const c = countByGroup(archive.events)
+  const c = countByGroup(archive.events, state.blossomServers)
 
   const collectButton = button({ class: 'primary', disabled: busy }, 'リレーから集める')
   collectButton.addEventListener('click', async () => {
@@ -49,6 +49,7 @@ export function archiveScreen(rerender: () => void): HTMLElement {
     ['削除の依頼', c.deletions],
     ['そのほか', c.other],
   ]
+  const missing = archive.asked.filter((u) => !archive.answered.includes(u))
   const summary = h(
     'div',
     { class: 'group facts-group' },
@@ -59,7 +60,10 @@ export function archiveScreen(rerender: () => void): HTMLElement {
       h('dd', {}, archive.loaded ? `${n(archive.events.length)}件` : ''),
       ...rows.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, `${n(v)}件`)]),
       archive.collectedAt ? [h('dt', {}, '最後に集めた日時'), h('dd', {}, fullTime(archive.collectedAt))] : [],
-      archive.asked.length ? [h('dt', {}, '応答したリレー'), h('dd', {}, `${archive.answered.length}/${archive.asked.length}`)] : [],
+      // 「見つかった」は、自分のイベントを1件以上返したリレー。返さなかったリレーは名前を出す（つながらないか、持っていない）
+      archive.asked.length ? [h('dt', {}, '見つかったリレー'), h('dd', {}, `${archive.answered.length}/${archive.asked.length}`)] : [],
+      missing.length ? [h('dt', {}, '見つからなかったリレー'), h('dd', { class: 'mono' }, missing.map(relayLabel).join('、'))] : [],
+      archive.stopped.length ? [h('dt', {}, '途中までのリレー'), h('dd', { class: 'mono' }, archive.stopped.map(relayLabel).join('、'))] : [],
     ),
   )
 
