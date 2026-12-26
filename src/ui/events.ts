@@ -42,9 +42,13 @@ const CHUNK = 150
 /** 画面ごとに、いま描いている行の数。描き直しても、スクロールした先まで描く。 */
 const shownCount: Partial<Record<ListScreen, number>> = {}
 
+/** 検索を始めたときのスクロール位置（語を消したら戻す）。 */
+const searchScroll: Partial<Record<ListScreen, number>> = {}
+
 /** 画面を開き直したら（先頭から見るので）、最初の CHUNK 行から描く。 */
 export function resetShown() {
   for (const k of Object.keys(shownCount)) delete shownCount[k as ListScreen]
+  for (const k of Object.keys(searchScroll)) delete searchScroll[k as ListScreen]
 }
 
 /** 一覧の絞り込みに使う文（本文。画像だけなら「写真」。そのほかは種類の名前も）。 */
@@ -221,7 +225,22 @@ export function eventsScreen(which: ListScreen, rerender: () => void): HTMLEleme
   let observer: IntersectionObserver | null = null
   draw(true)
 
-  const search = which !== 'photos' && total ? searchForm(which, () => draw(false), rerender) : null
+  /**
+   * 検索の語が変わったとき（pattern.events）。検索の欄は上に張り付いているので、どこまでスクロールしていても打てる。
+   * 絞ったら結果の先頭が見えるよう一覧の先頭へ。語を消したら、検索を始める前の位置と描いていた行数に戻す。
+   */
+  const onQuery = () => {
+    const q = (queries[which] ?? '').trim()
+    if (q && searchScroll[which] === undefined) searchScroll[which] = window.scrollY
+    draw(!q)
+    if (q) {
+      if (window.scrollY > 0) window.scrollTo(0, 0)
+    } else if (searchScroll[which] !== undefined) {
+      window.scrollTo(0, searchScroll[which]!)
+      delete searchScroll[which]
+    }
+  }
+  const search = which !== 'photos' && total ? searchForm(which, onQuery, rerender) : null
 
   // 全件そろうのは、バックアップで集めたあと（それまでは新しいものから、リレーごとに読んだぶん）
   // 写真と投稿は、リレーから終わりまで読めていれば全件。そのほかは、集めるまで手元にない

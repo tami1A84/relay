@@ -801,6 +801,16 @@ textarea.field {
   padding: 0 var(--gap-md);
   color: var(--label-secondary);
 }
+/* 一覧の検索の欄は、上部のバーのすぐ下に張り付く（スクロール中も打てる。pattern.events）。
+   キーボードが出て Safari が画面を押し上げたときは、見えている場所の上端に（--vv-top は src/lib/keyboard.ts） */
+.events-main > .search-form {
+  position: sticky;
+  top: max(calc(var(--topbar) + var(--safe-top) + var(--gap-sm)), calc(var(--vv-top, 0px) + var(--gap-sm)));
+  z-index: 9;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--card-edge);
+}
 .search-form .field {
   color: var(--label);
   -webkit-appearance: none;
