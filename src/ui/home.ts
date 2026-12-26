@@ -1,14 +1,15 @@
 // ホーム（pattern.home）。iCloud.com の構図：空の壁紙に、プロフィールのカードと、アプリのカード。
 
-import { button, h, replaceChildren } from '../lib/dom'
+import { button, h, replaceChildren, saveFile } from '../lib/dom'
 import { blossomUrls, displayName, npub, relayLabel, shortNpub, textWithoutImages, timeLabel } from '../lib/format'
 import { check } from '../lib/health'
 import { icon } from '../lib/icons'
+import { backupCurrent } from '../lib/keys'
 import { listMeta, markLabel, RELAY_SCREEN, relaySummary } from '../lib/lists'
 import { allListedRelays, entriesOf, loadEvents, notes, photos, refreshLists, state } from '../lib/store'
 import { archive, loadArchive, listsComplete } from '../lib/archive'
 import { countByGroup } from '../lib/backup'
-import { avatar, copy, homeScreenNotice, openMenu, statusView, topbar } from './common'
+import { avatar, copy, errorSheet, homeScreenNotice, openMenu, statusView, topbar } from './common'
 
 const PREVIEW_ROWS = 4
 
@@ -32,6 +33,7 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
   me_.addEventListener('click', () =>
     openMenu(me_, [
       { label: 'Nostr IDをコピー', onSelect: () => void copy(npub(me)) },
+      ...(backupCurrent() ? [{ label: 'バックアップを保存', onSelect: saveKeyBackup }] : []),
       { label: 'サインアウト', onSelect: onSignOut },
     ]),
   )
@@ -50,6 +52,18 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
     topbar({ brand: true, right: h('div', { class: 'row-actions' }, reload, me_) }),
     h('main', { class: 'cards' }, cards, homeScreenNotice()),
   )
+}
+
+/** 鍵のバックアップのファイル（ほかのアプリと同じ形）。中の鍵は、パスキーがないと開けない。 */
+function saveKeyBackup() {
+  const info = backupCurrent()
+  if (!info) return errorSheet('保存できませんでした。もう一度お試しください。')
+  const name = `relay-backup-${shortNpub(info.pubkey).replace('…', '-')}.json`
+  try {
+    saveFile(new File([JSON.stringify(info, null, 2)], name, { type: 'application/json' }))
+  } catch {
+    errorSheet('保存できませんでした。もう一度お試しください。')
+  }
 }
 
 function profileCard(): HTMLElement {

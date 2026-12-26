@@ -1,5 +1,4 @@
 // 初回の画面（flow.signin）。置くのは「パスキーで始める」と「既存のキーではじめる」の2つだけ。
-// NIP-07 の拡張機能があるときだけ、「既存のキーではじめる」のシートに「拡張機能でサインイン」を足す。
 // 見た目・ボタンの順・言葉は、@twig の4つのアプリ（連絡先・メッセージ・ポスト・リレー）で共通（flow.signin の「4つのアプリで共通」）。
 
 import { decode } from 'nostr-tools/nip19'
@@ -8,7 +7,6 @@ import { button, h, replaceChildren, saveFile } from '../lib/dom'
 import { shortNpub } from '../lib/format'
 import {
   deriveFromPasskey,
-  extensionAvailable,
   finishImport,
   importSecretKey,
   isKeyInfo,
@@ -16,7 +14,6 @@ import {
   passkeyHostAllowed,
   passkeysUsable,
   signInWithBackup,
-  signInWithExtension,
   startWithNewPasskey,
   useKeyInfo,
 } from '../lib/keys'
@@ -32,7 +29,8 @@ export function isUserCancel(e: unknown): boolean {
 /** 4つのアプリで同じ言葉。エラーは1文で、句点で終える。 */
 const TEXT = {
   notHere: 'この場所ではパスキーを作れません。',
-  unsupported: 'この端末ではパスキーを使えません。iOS 18以降が必要です。',
+  unsupported: 'このブラウザではパスキーを使えません。iPhoneではiOS 18以降が必要です。',
+  noPrf: 'このパスキーでは鍵を開けません。別のパスキーか、iOS 18以降のiPhoneでお試しください。',
   startFailed: '始められませんでした。もう一度お試しください。',
   signinFailed: 'サインインできませんでした。もう一度お試しください。',
   notBackup: 'バックアップのファイルではありません。',
@@ -42,7 +40,15 @@ const TEXT = {
   importFailed: '取り込めませんでした。もう一度お試しください。',
   noKeyInfo: 'この端末には、このパスキーの鍵の情報がありません。',
   deriveNote: '以前、別の鍵を取り込んで使っていた場合は、別のアカウントになります。',
-  extensionFailed: '拡張機能からNostr IDを受け取れませんでした。',
+}
+
+/**
+ * 失敗したときの1文。確認を自分で閉じたときは、何も出さない。
+ * 鍵を取り出せない（PRF のない）パスキーは、やり直しても開けないので、別のパスキーを勧める。
+ */
+function failText(e: unknown, fallback: string): string {
+  if (isUserCancel(e)) return ''
+  return String((e as Error | null)?.message ?? '').includes('PRF secret not available') ? TEXT.noPrf : fallback
 }
 
 async function guard(): Promise<string | null> {
@@ -64,7 +70,7 @@ export function signinScreen(onDone: Done) {
     try {
       onDone(await startWithNewPasskey())
     } catch (e) {
-      if (!isUserCancel(e)) notice.textContent = TEXT.startFailed
+      notice.textContent = failText(e, TEXT.startFailed)
     } finally {
       start.disabled = false
     }
@@ -95,7 +101,7 @@ export function signinScreen(onDone: Done) {
 
 /**
  * 「既存のキーではじめる」：上から「パスキーでサインイン」「バックアップのファイルで入る」「秘密鍵を取り込む」。
- * 拡張機能（NIP-07）があるときだけ、最後に「拡張機能でサインイン」。nsec の貼り付けは、「秘密鍵を取り込む」の次の画面だけ。
+ * nsec の貼り付けは、「秘密鍵を取り込む」の次の画面だけ。
  */
 function existingSheet(onDone: Done) {
   const s = openSheet({ title: '既存のキーではじめる' })
@@ -112,7 +118,7 @@ function existingSheet(onDone: Done) {
       if (r.status === 'ambiguous') return chooseAccount(s, r.candidates, onDone)
       unknownPasskey(s, r.credentialId, onDone)
     } catch (e) {
-      if (!isUserCancel(e)) error.textContent = TEXT.signinFailed
+      error.textContent = failText(e, TEXT.signinFailed)
     }
   })
 
@@ -145,24 +151,6 @@ function existingSheet(onDone: Done) {
     button({ class: 'secondary', onclick: () => backupFile.click() }, 'バックアップのファイルで入る'),
     button({ class: 'secondary', onclick: () => importStep(s, onDone) }, '秘密鍵を取り込む'),
   )
-  if (extensionAvailable()) {
-    s.body.append(
-      button(
-        {
-          class: 'secondary',
-          onclick: async () => {
-            error.textContent = ''
-            try {
-              finish(s, onDone, await signInWithExtension())
-            } catch {
-              error.textContent = TEXT.extensionFailed
-            }
-          },
-        },
-        '拡張機能でサインイン',
-      ),
-    )
-  }
 }
 
 /** 秘密鍵の取り込み（wrap モード）。nsec の貼り付けは、ここだけ。 */
@@ -193,7 +181,7 @@ function importStep(s: Sheet, onDone: Done) {
       const info = await importSecretKey(bytes) // wrap モード。bytes はここでゼロにされる
       backupStep(s, info, onDone)
     } catch (e) {
-      if (!isUserCancel(e)) error.textContent = TEXT.importFailed
+      error.textContent = failText(e, TEXT.importFailed)
     }
   })
   replaceChildren(s.body, error, nsec, importButton)
@@ -204,7 +192,7 @@ async function enterWithBackup(s: Sheet, info: NostrKeyInfo, onDone: Done, error
   try {
     finish(s, onDone, await signInWithBackup(info))
   } catch (e) {
-    if (!isUserCancel(e)) error.textContent = TEXT.backupMismatch
+    error.textContent = failText(e, TEXT.backupMismatch)
   }
 }
 
@@ -289,7 +277,7 @@ function confirmDerive(s: Sheet, credentialId: string, onDone: Done) {
     try {
       finish(s, onDone, await deriveFromPasskey(credentialId))
     } catch (e) {
-      if (!isUserCancel(e)) error.textContent = TEXT.signinFailed
+      error.textContent = failText(e, TEXT.signinFailed)
     }
   })
   replaceChildren(

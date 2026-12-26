@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
-import { PASSKEY_HOSTS, passkeyHostAllowed, rpIdFor } from '../src/lib/keys'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { backupCurrent, currentPubkey, PASSKEY_HOSTS, passkeyHostAllowed, passkeysUsable, rpIdFor, sign, signOut } from '../src/lib/keys'
 
 describe('パスキーの場所', () => {
   it('本番は www からもドメインそのものからも rpId を arelay.xyz にそろえる', () => {
@@ -24,5 +24,45 @@ describe('パスキーの場所', () => {
       expect(passkeyHostAllowed(host)).toBe(true)
     expect(passkeyHostAllowed('example.com')).toBe(false)
     expect(PASSKEY_HOSTS).not.toContain('')
+  })
+})
+
+describe('パスキーが使えるかの確認', () => {
+  const withCaps = async (caps: Record<string, boolean> | null) => {
+    vi.stubGlobal('location', { protocol: 'https:', hostname: 'relay.atwig.xyz' })
+    vi.stubGlobal('PublicKeyCredential', caps ? { getClientCapabilities: async () => caps } : {})
+    try {
+      return await passkeysUsable()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+
+  it('指紋や顔認証のないPC（Linux の Chromium など）でも使える', async () => {
+    expect(await withCaps({ 'extension:prf': true, userVerifyingPlatformAuthenticator: false, hybridTransport: true })).toBe(true)
+  })
+  it('一覧に PRF がないとき、一覧が取れないときも、止めない', async () => {
+    expect(await withCaps({ userVerifyingPlatformAuthenticator: false })).toBe(true)
+    expect(await withCaps(null)).toBe(true)
+  })
+  it('PRF が使えないと分かるときだけ止める', async () => {
+    expect(await withCaps({ 'extension:prf': false, userVerifyingPlatformAuthenticator: true })).toBe(false)
+  })
+})
+
+describe('前に拡張機能で入った人（新しくは入れない）', () => {
+  afterEach(() => localStorage.clear())
+  const pubkey = 'a'.repeat(64)
+
+  it('開いたままの人は、サインアウトするまで入ったまま。鍵のバックアップは出さない', () => {
+    localStorage.setItem('relay:signer', JSON.stringify({ method: 'nip07', pubkey }))
+    expect(currentPubkey()).toBe(pubkey)
+    expect(backupCurrent()).toBeNull()
+    signOut()
+    expect(currentPubkey()).toBeNull()
+  })
+  it('拡張機能がなくなっていたら、ほかの鍵で署名せずに止める', async () => {
+    localStorage.setItem('relay:signer', JSON.stringify({ method: 'nip07', pubkey }))
+    await expect(sign({ kind: 1, content: '', tags: [], created_at: 0 })).rejects.toThrow('no extension')
   })
 })

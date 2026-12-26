@@ -50,23 +50,38 @@ export function passkeyHostAllowed(host = location.hostname): boolean {
 export const keys = new NosskeyManager({
   cacheOptions: { enabled: true, timeoutMs: 60 * 1000 },
   storageOptions: { enabled: true },
-  prfOptions: { rpId: rpIdFor(location.hostname), userVerification: 'required' },
+  prfOptions: {
+    rpId: rpIdFor(location.hostname),
+    userVerification: 'required',
+    residentKey: 'required',
+    requireResidentKey: true,
+  },
 })
 
-/** 起動時の確認は getClientCapabilities()。isPrfSupported() は使わない。 */
+/**
+ * 起動時の確認は getClientCapabilities()。isPrfSupported() は使わない。
+ * extension:prf が false と返ったときだけ「使えない」。返さない・取れないときは使える扱い（foundation.family）。
+ * 指紋や顔認証のないPC（Linux など）は userVerifyingPlatformAuthenticator が false になる。スマートフォンやセキュリティキーのパスキーは使えるので、見ない。
+ * http と IP アドレスの場所では使えない。
+ */
 export async function passkeysUsable(): Promise<boolean> {
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return false
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) return false
   const PKC = (globalThis as { PublicKeyCredential?: { getClientCapabilities?: () => Promise<Record<string, boolean>> } })
     .PublicKeyCredential
-  if (!PKC?.getClientCapabilities) return false
+  if (!PKC) return false
+  if (!PKC.getClientCapabilities) return true
   try {
     const caps = await PKC.getClientCapabilities()
-    return caps['extension:prf'] === true && caps['userVerifyingPlatformAuthenticator'] !== false
+    return caps['extension:prf'] !== false
   } catch {
-    return false
+    return true
   }
 }
 
-// ── NIP-07（拡張機能）。window.nostr があるときだけ使える ──
+// ── NIP-07（拡張機能） ──
+// 新しくは入れない（オーナーの依頼、2026-12-26。サインインの方法は9つのアプリで同じにする）。
+// 前に拡張機能で入った人が締め出されないように、その人がサインアウトするまでの署名だけを残す。
 
 interface Nip07 {
   getPublicKey(): Promise<string>
@@ -78,19 +93,6 @@ const METHOD_KEY = 'relay:signer'
 function nip07(): Nip07 | null {
   const n = (globalThis as { nostr?: Nip07 }).nostr
   return n && typeof n.getPublicKey === 'function' && typeof n.signEvent === 'function' ? n : null
-}
-
-export function extensionAvailable(): boolean {
-  return nip07() !== null
-}
-
-export async function signInWithExtension(): Promise<string> {
-  const n = nip07()
-  if (!n) throw new Error('no extension')
-  const pk = await n.getPublicKey()
-  if (!/^[0-9a-f]{64}$/.test(pk)) throw new Error('bad pubkey')
-  localStorage.setItem(METHOD_KEY, JSON.stringify({ method: 'nip07', pubkey: pk }))
-  return pk
 }
 
 /** いまの鍵の公開鍵。パスキーか拡張機能。 */
@@ -211,10 +213,11 @@ export function isKeyInfo(v: unknown): v is NostrKeyInfo {
 }
 
 export function backupCurrent(): NostrKeyInfo | null {
-  return keys.backupKeyInfo()
+  // 拡張機能で入っている人の鍵は、ここにはない（端末に残った別の鍵を渡さない）
+  return usingExtension() ? null : keys.backupKeyInfo()
 }
 
-/** ログアウト：clearCurrentKeyInfo()。clearStoredKeyInfo() は使わない。 */
+/** サインアウト：clearCurrentKeyInfo()。clearStoredKeyInfo() は使わない。 */
 export function signOut() {
   localStorage.removeItem(METHOD_KEY)
   keys.clearCurrentKeyInfo()
