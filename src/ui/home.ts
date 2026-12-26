@@ -19,6 +19,7 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
     {
       class: 'round',
       'aria-label': '再読み込み',
+      title: '再読み込み',
       onclick: () => {
         void refreshLists().then(() => {
           check(allListedRelays(), true)
@@ -29,7 +30,7 @@ export function homeScreen(onSignOut: () => void): HTMLElement {
     icon('reload'),
   )
   if (state.listsLoading || state.eventsLoading) reload.classList.add('busy')
-  const me_ = button({ class: 'avatar-button', 'aria-label': 'アカウント' }, avatar('bar'))
+  const me_ = button({ class: 'avatar-button', 'aria-label': 'アカウント', title: 'アカウント' }, avatar('bar'))
   me_.addEventListener('click', () =>
     openMenu(me_, [
       { label: 'Nostr IDをコピー', onSelect: () => void copy(npub(me)) },

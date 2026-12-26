@@ -6,6 +6,7 @@ import { append, button, h } from '../lib/dom'
 import { archive, collect, listsComplete, loadArchive } from '../lib/archive'
 import { groupOf } from '../lib/backup'
 import { blossomUrls, cleanBody, eventPreview, fullTime, kindName, matchesQuery, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
+import { tip } from '../lib/desk'
 import { icon } from '../lib/icons'
 import type { Found } from '../lib/relays'
 import { entriesOf, eventsOf, loadEvents, notes, photos, requestBlobDeletion, requestDeletion, searchNotes, state } from '../lib/store'
@@ -73,6 +74,7 @@ function searchForm(which: ListScreen, onQuery: () => void, rerender: () => void
   const input = h('input', {
     class: 'field',
     type: 'search',
+    title: tip('検索', '/'),
     enterkeyhint: 'search',
     placeholder: '検索',
     'aria-label': `${TITLES[which]}を検索`,

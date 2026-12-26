@@ -1,0 +1,163 @@
+/* パソコンの画面（foundation.desktop）。ぜんぶをこの media の中に書き、マウスやトラックパッドで使う画面にだけ効かせる。
+   iPhone と iPad には当たらない。色・角丸・余白・時間は、app.css と同じく tokens.css の名前だけで書く。
+   ホームはカードを広げ、ほかの画面では、左に行き先の列（.side）を置く */
+
+@media (hover: hover) and (pointer: fine) {
+  html {
+    /* シートを開いたとき、スクロールバーの分だけ横にずれないように */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--label-tertiary) transparent;
+  }
+
+  /* ── 重ねたとき・選んでいるとき：薄い面だけで示す ── */
+
+  a.card:hover,
+  a.card:hover .card-head {
+    background: var(--card-pressed);
+  }
+
+  .round:hover,
+  .avatar-button:hover,
+  .edit-main:hover,
+  .mark-button:hover,
+  .note-item:hover,
+  .link-row:hover,
+  .menu-item:hover,
+  .text-button:not(:disabled):hover,
+  .pill:not(:disabled):hover,
+  .side-item:hover,
+  .side-item[aria-current] {
+    background: var(--fill-quiet);
+  }
+
+  .avatar-button:hover,
+  .mark-button:hover,
+  .text-button:hover {
+    border-radius: var(--radius-control);
+  }
+
+  .edit-main:hover {
+    border-radius: var(--radius-group);
+  }
+
+  .primary:not(:disabled):hover,
+  .primary-pill:not(:disabled):hover {
+    background: var(--tint-pressed);
+  }
+
+  .secondary:not(:disabled):hover,
+  .chip:hover {
+    background: var(--card-pressed);
+  }
+
+  dialog .secondary:not(:disabled):hover {
+    background: var(--tile-empty);
+  }
+
+  .tile:hover img {
+    opacity: 0.85;
+  }
+
+  .note-item:focus-visible,
+  .link-row:focus-visible,
+  .side-item:focus-visible {
+    outline-offset: calc(var(--focus-width) * -1);
+  }
+
+  /* キーで選んだ行が、留まっている帯の下に隠れないように */
+  .note-item,
+  .link-row {
+    scroll-margin: calc(var(--topbar) * 2 + var(--gap-lg)) 0 var(--gap-xl);
+  }
+
+  /* ── シート：下からではなく、画面の中央に出す ── */
+
+  dialog.sheet {
+    inset: 0;
+    width: min(var(--dialog), calc(100% - 2 * var(--gap-lg)));
+    height: fit-content;
+    max-height: calc(100dvh - 2 * var(--gap-lg));
+    margin: auto;
+    border-radius: var(--radius-card);
+  }
+
+  dialog.sheet[open] {
+    animation: desk-fade var(--dur-normal) var(--ease);
+  }
+
+  @keyframes desk-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* ── 行き先の列 ── */
+
+  .side {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    width: var(--pane-side);
+    padding: calc((var(--topbar) - var(--hit-min)) / 2) var(--gap-sm);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .side-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--gap-md);
+    min-height: var(--hit-min);
+    padding: 0 var(--gap-md);
+    border-radius: var(--radius-group);
+  }
+
+  .side-item .icon {
+    color: var(--tint);
+  }
+
+  .side + #app {
+    margin-left: var(--pane-side);
+  }
+
+  .side + #app .selectbar {
+    left: var(--pane-side);
+  }
+
+  .side ~ .toast {
+    left: calc(50% + var(--pane-side) / 2);
+  }
+
+  /* 「ホーム」が左に見えているので、戻るボタンは要らない（Esc はそのまま効く） */
+  .side + #app .topbar > a.round {
+    visibility: hidden;
+  }
+
+  /* 写真は、幅に合わせて列を増やす */
+  html[data-desk] .grid {
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--thumb) * 1.8), 1fr));
+  }
+
+  html[data-desk] .events .events-main {
+    max-width: calc(var(--card-max) * 2);
+  }
+}
+
+/* 広いウインドウのホーム：左にプロフィール、右にアプリのカードを2列 */
+@media (hover: hover) and (pointer: fine) and (min-width: 64em) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: calc(var(--card-max) * 2.4);
+  }
+
+  .cards .profile {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+}

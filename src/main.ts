@@ -1,6 +1,8 @@
 // 起動と画面の切り替え。画面はハッシュで開ける（#/、#/list/10002、#/photos、#/notes、#/backup、#/events/reactions など）。
 
 import './app.css'
+import './desktop.css'
+import { deskMode, onDeskChange } from './lib/desk'
 import { h, replaceChildren } from './lib/dom'
 import { check, onHealth } from './lib/health'
 import { followKeyboard } from './lib/keyboard'
@@ -14,6 +16,8 @@ import { clearProfileDraft, profileScreen } from './ui/profile'
 import { eventsScreen, resetShown } from './ui/events'
 import { homeScreen } from './ui/home'
 import { archiveScreen } from './ui/archive'
+import { sideNav } from './ui/side'
+import { startShortcuts } from './lib/shortcuts'
 import { resetArchive } from './lib/archive'
 import { clearVault } from './lib/vault'
 import { signinScreen } from './ui/signin'
@@ -61,6 +65,20 @@ function route(): Route {
   return { name: 'home' }
 }
 
+// パソコンでは、ホームのほかの画面の左に、行き先を並べる（foundation.desktop）
+const side = sideNav()
+
+function arrange(screen: string | null) {
+  const desk = screen !== null && deskMode() !== 'one'
+  const root = document.documentElement
+  if (desk) root.dataset.desk = 'two'
+  else delete root.dataset.desk
+  if (desk && screen !== 'home') {
+    side.mark(screen!)
+    if (!side.el.isConnected) app.before(side.el)
+  } else side.el.remove()
+}
+
 function render() {
   if (!state.me) return
   const r = route()
@@ -77,6 +95,7 @@ function render() {
   lastRouteKey = routeKey
   lastRouteName = r.name
   document.body.dataset.screen = r.name
+  arrange(r.name)
   const active = document.activeElement as HTMLInputElement | null
   // 入力中の欄は、作り直したあとも同じ欄にフォーカスを戻す（data-key か data-kind で探す）
   const typing =
@@ -138,6 +157,7 @@ async function onSignOut() {
   nav.homeScroll = null
   lastRouteKey = ''
   lastRouteName = null
+  arrange(null)
   location.hash = '#/'
   signinScreen(begin)
 }
@@ -192,6 +212,14 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 followKeyboard()
+
+onDeskChange(() => render())
+startShortcuts({
+  // 行の並ぶ一覧だけ。写真とカードでは、↑↓ はスクロールのまま
+  list: () => (app.querySelector('.note-item, .link-row') ? { area: app, rows: 'li:not([hidden]) > .note-item, .link-row' } : null),
+  back: () => app.querySelector<HTMLElement>('.topbar a[aria-label="戻る"]'),
+  search: () => app.querySelector<HTMLElement>('.search-form input'),
+})
 
 const me = currentPubkey()
 if (me) begin(me)
