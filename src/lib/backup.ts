@@ -79,23 +79,28 @@ export function addedRelays(before: string[], after: string[]): string[] {
 }
 
 /** 種類ごとの数（画面の内訳）。 */
+/** 一覧と内訳の分け方（pattern.events）。 */
+export const EVENT_GROUPS = ['notes', 'pictures', 'reactions', 'lists', 'deletions', 'other'] as const
+export type EventGroup = (typeof EVENT_GROUPS)[number]
+
 /**
- * 内訳を数える。写真は写真の画面と同じ決まり（flow.delete）：kind:20 と、Blossom の画像がある kind:1。
- * origins は自分の kind:10063 のサーバー。画像のある kind:1 は投稿ではなく写真に数える。
+ * イベントの分け方。写真は写真の画面と同じ決まり（flow.delete）：kind:20 と、Blossom の画像がある kind:1。
+ * origins は自分の kind:10063 のサーバー。画像のある kind:1 は、内訳では投稿ではなく写真に数える。
  */
-export function countByGroup(
-  events: Event[],
-  origins: string[] = [],
-): { notes: number; pictures: number; reactions: number; lists: number; deletions: number; other: number } {
+export function groupOf(e: { kind: number; content: string; tags: string[][] }, origins: string[] = []): EventGroup {
+  if (e.kind === 20 || (e.kind === 1 && isPhoto(e, origins))) return 'pictures'
+  if (e.kind === 1) return 'notes'
+  if (e.kind === 7 || e.kind === 6 || e.kind === 16) return 'reactions'
+  if (e.kind === 5) return 'deletions'
+  if (e.kind === 0 || e.kind === 3 || isReplaceable(e.kind) || (isAddressable(e.kind) && e.kind !== 30023 && e.kind !== 30024))
+    return 'lists'
+  return 'other'
+}
+
+/** 内訳を数える（groupOf の分け方）。 */
+export function countByGroup(events: Event[], origins: string[] = []): Record<EventGroup, number> {
   const c = { notes: 0, pictures: 0, reactions: 0, lists: 0, deletions: 0, other: 0 }
-  for (const e of events) {
-    if (e.kind === 20 || (e.kind === 1 && isPhoto(e, origins))) c.pictures++
-    else if (e.kind === 1) c.notes++
-    else if (e.kind === 7 || e.kind === 6 || e.kind === 16) c.reactions++
-    else if (e.kind === 5) c.deletions++
-    else if (e.kind === 0 || e.kind === 3 || isReplaceable(e.kind) || isAddressable(e.kind)) c.lists++
-    else c.other++
-  }
+  for (const e of events) c[groupOf(e, origins)]++
   return c
 }
 

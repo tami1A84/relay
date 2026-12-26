@@ -6,7 +6,7 @@ import { check } from '../lib/health'
 import { icon } from '../lib/icons'
 import { listMeta, markLabel, RELAY_SCREEN, relaySummary } from '../lib/lists'
 import { allListedRelays, entriesOf, loadEvents, notes, photos, refreshLists, state } from '../lib/store'
-import { archive, loadArchive } from '../lib/archive'
+import { archive, loadArchive, listsComplete } from '../lib/archive'
 import { countByGroup } from '../lib/backup'
 import { avatar, copy, homeScreenNotice, openMenu, statusView, topbar } from './common'
 
@@ -141,7 +141,7 @@ function relayCard(): HTMLElement {
 function countLabel(n: number, unit: string): string {
   if (!state.eventsLoaded) return ''
   if (!n) return 'なし'
-  return state.eventsDone ? `${n}${unit}` : `${n}${unit}以上`
+  return listsComplete() ? `${n}${unit}` : `${n}${unit}以上`
 }
 
 function photosCard(): HTMLElement {

@@ -4,9 +4,9 @@
 import type { Event } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
 import { selectForBackup, selectForBroadcast } from './backup'
-import { broadcast, queryEachPaged, type BroadcastResult } from './relays'
-import { eventRelays, notify, state } from './store'
-import { askPersist, readMeta, readVault, replaceVault } from './vault'
+import { broadcast, queryEachPaged, type BroadcastResult, type Found } from './relays'
+import { eventRelays, eventsChanged, notify, state } from './store'
+import { askPersist, readMeta, readSeen, readVault, replaceVault } from './vault'
 
 export interface Archive {
   pubkey: string | null
@@ -15,6 +15,8 @@ export interface Archive {
   asked: string[]
   answered: string[]
   stopped: string[]
+  /** イベントごとの、見つかったリレー */
+  seen: Map<string, string[]>
   loaded: boolean
   /** いま動いていること（画面の1行） */
   busy: null | { kind: 'collect' | 'send'; text: string }
@@ -29,6 +31,7 @@ export const archive: Archive = {
   asked: [],
   answered: [],
   stopped: [],
+  seen: new Map(),
   loaded: false,
   busy: null,
   results: [],
@@ -36,6 +39,17 @@ export const archive: Archive = {
 
 /** 1回の集めで、リレーごとに重ねるページ（1ページ最大500件）。 */
 const COLLECT_PAGES = 200
+
+/**
+ * 保管したものを、一覧（写真・投稿・種類ごと）に出せるようにする（pattern.events）。
+ * 一覧は、リレーから読んだもの（state.events）と、ここで渡す保管したものを合わせて出す。
+ */
+function share() {
+  const out = new Map<string, Found>()
+  for (const e of archive.events) out.set(e.id, { event: e, relays: archive.seen.get(e.id) ?? [] })
+  state.archived = out
+  eventsChanged()
+}
 
 /** 保管庫を開く（鍵が変わったら読み直す）。 */
 export async function loadArchive(): Promise<void> {
@@ -45,9 +59,10 @@ export async function loadArchive(): Promise<void> {
   archive.pubkey = me
   archive.loaded = false
   try {
-    const [events, meta] = await Promise.all([readVault(me), readMeta(me)])
+    const [events, meta, seen] = await Promise.all([readVault(me), readMeta(me), readSeen(me).catch(() => new Map<string, string[]>())])
     if (state.me !== me) return
     archive.events = events.sort((a, b) => a.created_at - b.created_at)
+    archive.seen = seen
     archive.collectedAt = meta?.collectedAt ?? null
     archive.asked = meta?.asked ?? []
     archive.answered = meta?.answered ?? []
@@ -56,11 +71,25 @@ export async function loadArchive(): Promise<void> {
     archive.events = []
   }
   archive.loaded = true
+  share()
   notify()
 }
 
 export function resetArchive() {
-  Object.assign(archive, { pubkey: null, events: [], collectedAt: null, asked: [], answered: [], stopped: [], loaded: false, busy: null, results: [] })
+  Object.assign(archive, {
+    pubkey: null,
+    events: [],
+    collectedAt: null,
+    asked: [],
+    answered: [],
+    stopped: [],
+    seen: new Map(),
+    loaded: false,
+    busy: null,
+    results: [],
+  })
+  state.archived = new Map()
+  eventsChanged()
 }
 
 function setBusy(b: Archive['busy']) {
@@ -92,13 +121,18 @@ export async function collect(relays: string[] = eventRelays()): Promise<{ added
     const merged = selectForBackup([...archive.events, ...[...found.values()].map((f) => f.event)], me)
     const added = merged.filter((e) => !before.has(e.id)).length
     const collectedAt = Math.floor(Date.now() / 1000)
-    await replaceVault(me, merged, { collectedAt, asked: relays, answered: [...answered], stopped })
+    // 見つかったリレーは、前に見つかったものと合わせる（今回つながらなかったリレーで消さない）
+    const seen = new Map(archive.seen)
+    for (const [id, f] of found) seen.set(id, [...new Set([...(seen.get(id) ?? []), ...f.relays])])
+    await replaceVault(me, merged, { collectedAt, asked: relays, answered: [...answered], stopped }, seen)
     askPersist()
     archive.events = merged
     archive.collectedAt = collectedAt
     archive.asked = relays
     archive.answered = [...answered]
     archive.stopped = stopped
+    archive.seen = seen
+    share()
     return { added, total: merged.length, answered: [...answered] }
   } finally {
     setBusy(null)
@@ -145,4 +179,9 @@ export function resultText(r: BroadcastResult): string {
     parts.push(`${n(r.failed)}件は受け取られませんでした（${why}）。`)
   }
   return parts.join('')
+}
+
+/** 一覧が全件そろっているか：リレーから終わりまで読んだか、バックアップで終わりまで集めたか（pattern.events）。 */
+export function listsComplete(): boolean {
+  return state.eventsDone || (!!archive.collectedAt && !archive.stopped.length)
 }

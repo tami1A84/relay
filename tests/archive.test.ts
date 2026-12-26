@@ -42,9 +42,9 @@ vi.mock('../src/lib/relays', async (orig) => {
   return { ...real, fetchReplaceables: vi.fn(async () => new Map([[10002, nip65]])), indexers: () => [] }
 })
 
-import { archive, collect, resetArchive, resultText, sendTo } from '../src/lib/archive'
+import { archive, collect, loadArchive, resetArchive, resultText, sendTo } from '../src/lib/archive'
 import { pool, reasonKey } from '../src/lib/relays'
-import { refreshLists, start } from '../src/lib/store'
+import { notes, refreshLists, start, state } from '../src/lib/store'
 import { clearVault, readVault } from '../src/lib/vault'
 
 /** 送り先のリレーの役：受け取ったイベントと、返す OK。 */
@@ -92,6 +92,18 @@ describe('自分のイベントを集めて保管する', () => {
     expect(new Set(r.answered)).toEqual(new Set(['wss://old.example', 'wss://keep.example']))
     // もう一度集めても増えない
     expect((await collect()).added).toBe(0)
+  })
+})
+
+describe('保管したものを一覧に出す', () => {
+  it('集めたものは、見つかったリレーと一緒に保管され、開き直しても一覧に出る', async () => {
+    await collect()
+    resetArchive()
+    expect(state.archived.size).toBe(0)
+    await loadArchive()
+    expect(state.archived.get(onlyOld.id)?.relays).toEqual(['wss://old.example'])
+    expect(state.archived.get(both.id)?.relays.sort()).toEqual(['wss://keep.example', 'wss://old.example'])
+    expect(notes().some((f) => f.event.id === onlyOld.id)).toBe(true)
   })
 })
 
