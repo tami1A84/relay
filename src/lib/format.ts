@@ -265,3 +265,73 @@ export function matchesQuery(text: string, query: string): boolean {
   const t = normalizeForSearch(text)
   return terms.every((w) => t.includes(w))
 }
+
+/** 一覧の行の見出しに使う、イベントの種類の名前（foundation.voice：画面に「kind」と書かない）。 */
+const KIND_NAMES: Record<number, string> = {
+  0: 'プロフィール',
+  1: '投稿',
+  3: 'フォロー',
+  4: 'メッセージ',
+  5: '削除の依頼',
+  6: 'リポスト',
+  7: 'リアクション',
+  16: 'リポスト',
+  20: '写真',
+  1063: 'ファイル',
+  1111: 'コメント',
+  1984: '通報',
+  9734: 'ザップの依頼',
+  10000: 'ミュート',
+  10001: 'ピン留め',
+  10002: 'リレー',
+  10003: 'ブックマーク',
+  10006: 'ブロックしたリレー',
+  10007: '検索のリレー',
+  10015: '興味',
+  10030: '絵文字',
+  10050: 'メッセージの受信用',
+  10063: 'Blossom のサーバー',
+  30000: 'フォローのセット',
+  30001: 'リスト',
+  30002: 'リレーのセット',
+  30003: 'ブックマークのセット',
+  30008: 'バッジ',
+  30023: '長文',
+  30024: '長文の下書き',
+  30030: '絵文字のセット',
+  30078: 'アプリのデータ',
+  30311: 'ライブ',
+  30315: 'ステータス',
+  31922: '予定',
+  31923: '予定',
+  31924: 'カレンダー',
+  31925: '出欠',
+}
+
+export function kindName(kind: number): string {
+  return KIND_NAMES[kind] ?? `種類 ${kind}`
+}
+
+/** 中身を見せない種類（暗号化されたもの、アプリの内部データ）。 */
+const HIDDEN_CONTENT = new Set([4, 30078, 10000, 30000])
+
+/**
+ * 一覧の行の本文（pattern.events）。リポストは元の投稿の本文、長文は題名、
+ * リアクションは絵文字（「+」は「いいね」）。暗号化されたものは出さない。
+ */
+export function eventPreview(e: { kind: number; content: string; tags: string[][] }): string {
+  if (HIDDEN_CONTENT.has(e.kind)) return ''
+  if (e.kind === 7) return e.content === '+' || e.content === '' ? 'いいね' : oneLine(e.content, 32)
+  if (e.kind === 6 || e.kind === 16) {
+    try {
+      const inner = JSON.parse(e.content) as { content?: unknown }
+      if (typeof inner.content === 'string') return oneLine(inner.content, 200)
+    } catch {
+      /* 本文のないリポスト */
+    }
+    return ''
+  }
+  const title = e.tags.find((t) => t[0] === 'title' || t[0] === 'name')?.[1]
+  if (title) return oneLine(title, 200)
+  return oneLine(e.content, 200)
+}

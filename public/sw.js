@@ -1,6 +1,6 @@
 // 骨組み（HTML、CSS、JS、アイコン）をキャッシュする（platform.safari）。
 // 骨組みを変えたら CACHE の番号を上げる。リレーとの通信（WebSocket）と、外の画像には触らない。
-const CACHE = 'relay-shell-v4'
+const CACHE = 'relay-shell-v5'
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/art-192.png', '/icons/icon-512.png', '/icons/art-512.png', '/icons/apple-touch-icon.png']
 
 // ── 人の写真（共通部品 pictures） ──

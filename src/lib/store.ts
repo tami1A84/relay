@@ -2,7 +2,8 @@
 // 書き込みは saveList と requestDeletion だけ。どちらもユーザーが押したときにだけ呼ばれる。
 
 import type { Event } from 'nostr-tools'
-import { blobRef, blossomOrigins, blossomUrls, isPhoto, mergeProfile } from './format'
+import { blobRef, blossomOrigins, blossomUrls, mergeProfile } from './format'
+import { EVENT_GROUPS, groupOf, type EventGroup } from './backup'
 import { sign } from './keys'
 import { forgetPictures } from './pictures'
 import { buildListTags, deletionTemplate, LISTS, parseList, type Entry, type ListKind } from './lists'
@@ -28,6 +29,8 @@ export interface State {
   /** undefined：まだ読んでいない、null：見つからなかった。 */
   lists: Map<ListKind, Event | null>
   events: Map<string, Found>
+  /** バックアップで集めて端末に保管したもの（flow.backup）。一覧では events と合わせて出す。 */
+  archived: Map<string, Found>
   /** 自分の kind:5 が指しているイベント。 */
   deleted: Set<string>
   /** Blossom の許可リスト（kind:10063 の server、オリジン）。公開していなければ空。 */
@@ -44,6 +47,7 @@ export const state: State = {
   profileEvent: null,
   lists: new Map(),
   events: new Map(),
+  archived: new Map(),
   deleted: new Set(),
   blossomServers: [],
   eventsLoaded: false,
@@ -58,6 +62,11 @@ export function subscribe(fn: () => void): () => void {
   return () => listeners.delete(fn)
 }
 let scheduled = false
+/** 一覧の中身（events、archived）が変わるたびに上がる番号。進み具合の知らせでは並べ直さない。 */
+let dataVersion = 0
+export function eventsChanged() {
+  dataVersion++
+}
 function changed() {
   if (scheduled) return
   scheduled = true
@@ -127,6 +136,7 @@ export function start(pubkey: string) {
   } catch {
     /* 壊れた保存は捨てる */
   }
+  eventsChanged()
   changed()
 }
 
@@ -138,6 +148,7 @@ export function forget(pubkey: string) {
   state.profileEvent = null
   state.lists.clear()
   state.events.clear()
+  state.archived = new Map()
   state.deleted.clear()
   state.blossomServers = []
   state.eventsLoaded = state.eventsLoading = state.eventsDone = false
@@ -286,6 +297,7 @@ export async function loadEvents(more = false) {
     // どちらも、どのリレーでも終わりまで届いたら、これより前はない
     state.eventsDone = pictures.complete && texts.complete
     state.eventsLoaded = true
+    eventsChanged()
     saveCache()
   } finally {
     state.eventsLoading = false
@@ -293,11 +305,49 @@ export async function loadEvents(more = false) {
   }
 }
 
+/** リレーから読んだものだけ、新しい順（端末の保存と、続きを読む起点に使う）。 */
 export function sortedEvents(): Found[] {
   return [...state.events.values()].sort((a, b) => b.event.created_at - a.event.created_at)
 }
-export const photos = () => sortedEvents().filter((f) => isPhoto(f.event, state.blossomServers))
-export const notes = () => sortedEvents().filter((f) => f.event.kind === 1)
+
+/** id のイベント（リレーから読んだもの、なければ保管したもの）。 */
+export function findEvent(id: string): Found | undefined {
+  return state.events.get(id) ?? state.archived.get(id)
+}
+
+let groupsMemo: { key: string; groups: Map<EventGroup, Found[]> } | null = null
+
+/**
+ * 一覧に出すすべて（pattern.events）：リレーから読んだものと、バックアップで保管したもの。
+ * 同じイベントは1つにまとめ、見つかったリレーを合わせる。種類ごとに分けて、新しい順。
+ * 変わったときだけ並べ直す（1万件を、描くたびに並べ直さない）。
+ */
+export function eventGroups(): Map<EventGroup, Found[]> {
+  // changed() を通らずに中身が入れ替わったときも（サインアウトなど）、数とサーバーが変われば並べ直す
+  const key = `${dataVersion} ${state.me} ${state.events.size} ${state.archived.size} ${state.blossomServers.join(' ')}`
+  if (groupsMemo && groupsMemo.key === key) return groupsMemo.groups
+  const all = new Map<string, Found>()
+  for (const [id, f] of state.archived) all.set(id, f)
+  for (const [id, f] of state.events) {
+    const a = all.get(id)
+    all.set(id, a ? { event: f.event, relays: [...new Set([...f.relays, ...a.relays])] } : f)
+  }
+  const groups = new Map<EventGroup, Found[]>(EVENT_GROUPS.map((g) => [g, []]))
+  const sorted = [...all.values()].filter((f) => f.event.pubkey === state.me || !state.me)
+  sorted.sort((a, b) => b.event.created_at - a.event.created_at || (a.event.id < b.event.id ? -1 : 1))
+  for (const f of sorted) groups.get(groupOf(f.event, state.blossomServers))!.push(f)
+  groupsMemo = { key, groups }
+  return groups
+}
+export const photos = () => eventGroups().get('pictures')!
+/** 投稿：kind:1 のすべて（写真のある投稿も含む。写真の一覧にも出る）。 */
+export const notes = () => {
+  const g = eventGroups()
+  return [...g.get('notes')!, ...g.get('pictures')!.filter((f) => f.event.kind === 1)].sort(
+    (a, b) => b.event.created_at - a.event.created_at || (a.event.id < b.event.id ? -1 : 1),
+  )
+}
+export const eventsOf = (group: EventGroup) => eventGroups().get(group)!
 
 /**
  * 投稿を検索リレー（自分の 10007）で探す（NIP-50）。見つかった自分の kind:1 を一覧に足す。
@@ -318,6 +368,7 @@ export async function searchNotes(query: string): Promise<number> {
     n++
   }
   if (n) {
+    eventsChanged()
     saveCache()
     changed()
   }
@@ -408,7 +459,7 @@ function applyProfile(e: Event) {
 export async function requestDeletion(ids: string[]): Promise<number> {
   const me = state.me
   if (!me) throw new Error('no key')
-  const items = ids.map((id) => state.events.get(id)).filter((f): f is Found => !!f && f.event.pubkey === me)
+  const items = ids.map((id) => findEvent(id)).filter((f): f is Found => !!f && f.event.pubkey === me)
   if (!items.length) return 0
   const template = deletionTemplate(
     me,
@@ -435,7 +486,7 @@ export async function requestBlobDeletion(ids: string[]): Promise<{ ok: number; 
   if (!me) throw new Error('no key')
   const gone = new Set(ids)
   const used = new Set<string>()
-  for (const f of state.events.values()) {
+  for (const f of [...state.events.values(), ...state.archived.values()]) {
     if (gone.has(f.event.id)) continue
     for (const u of blossomUrls(f.event, state.blossomServers)) {
       const r = blobRef(u)
@@ -444,7 +495,7 @@ export async function requestBlobDeletion(ids: string[]): Promise<{ ok: number; 
   }
   const targets = new Map<string, { origin: string; sha256: string }>()
   for (const id of ids) {
-    const f = state.events.get(id)
+    const f = findEvent(id)
     if (!f || f.event.pubkey !== me) continue
     for (const u of blossomUrls(f.event, state.blossomServers)) {
       const r = blobRef(u)

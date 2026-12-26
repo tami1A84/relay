@@ -1,4 +1,4 @@
-// 起動と画面の切り替え。画面はハッシュで開ける（#/、#/list/10002、#/photos、#/notes）。
+// 起動と画面の切り替え。画面はハッシュで開ける（#/、#/list/10002、#/photos、#/notes、#/backup、#/events/reactions など）。
 
 import './app.css'
 import { h, replaceChildren } from './lib/dom'
@@ -11,7 +11,7 @@ import { allListedRelays, forget, loadEvents, refreshLists, start, state, subscr
 import { confirmSheet, fillStatus } from './ui/common'
 import { clearDrafts, editorScreen } from './ui/editor'
 import { clearProfileDraft, profileScreen } from './ui/profile'
-import { eventsScreen } from './ui/events'
+import { eventsScreen, resetShown } from './ui/events'
 import { homeScreen } from './ui/home'
 import { archiveScreen } from './ui/archive'
 import { resetArchive } from './lib/archive'
@@ -40,6 +40,7 @@ type Route =
   | { name: 'profile' }
   | { name: 'list'; kind: ListKind }
   | { name: 'photos' | 'notes' }
+  | { name: 'events'; group: 'reactions' | 'other' | 'lists' | 'deletions' }
   | { name: 'backup' }
 
 function route(): Route {
@@ -55,6 +56,8 @@ function route(): Route {
   if (hash === '/photos') return { name: 'photos' }
   if (hash === '/notes') return { name: 'notes' }
   if (hash === '/backup') return { name: 'backup' }
+  const g = hash.match(/^\/events\/(reactions|other|lists|deletions)$/)
+  if (g) return { name: 'events', group: g[1] as 'reactions' | 'other' | 'lists' | 'deletions' }
   return { name: 'home' }
 }
 
@@ -70,6 +73,7 @@ function render() {
   const prevName = lastRouteName
   const y = window.scrollY
   if (fresh) noteRoute(prevName, r.name, y, lastRouteKey === '')
+  if (fresh) resetShown()
   lastRouteKey = routeKey
   lastRouteName = r.name
   document.body.dataset.screen = r.name
@@ -90,6 +94,8 @@ function render() {
             ? archiveScreen(render)
           : r.name === 'photos' || r.name === 'notes'
             ? eventsScreen(r.name, render)
+            : r.name === 'events'
+              ? eventsScreen(r.group, render)
             : homeView()
   if (app.firstChild !== next) replaceChildren(app, next)
   // 画面が変わったら：ホームは離れたときの位置、ほかは先頭。同じ画面の描き直しは、いまの位置のまま。

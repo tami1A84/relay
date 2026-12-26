@@ -1,9 +1,10 @@
-// 保管庫の画面（#/backup、pattern.backup、flow.backup）。
+// 保管庫の画面（#/backup、flow.backup）。
 // 自分のイベントを集めて端末に保管し、ファイルに書き出し、リレーへ送り直す。
 
 import { append, button, h, saveFile } from '../lib/dom'
 import { fullTime, relayLabel, shortNpub } from '../lib/format'
-import { countByGroup, toJsonl } from '../lib/backup'
+import { countByGroup, groupOf, toJsonl } from '../lib/backup'
+import { icon } from '../lib/icons'
 import { archive, collect, loadArchive, resultText, sendTo } from '../lib/archive'
 import { entriesOf, state } from '../lib/store'
 import { errorSheet, openSheet, toast, topbar } from './common'
@@ -41,14 +42,31 @@ export function archiveScreen(rerender: () => void): HTMLElement {
     'ファイルに書き出す',
   )
 
-  const rows: [string, number][] = [
-    ['投稿', c.notes],
-    ['写真', c.pictures],
-    ['リアクション・リポスト', c.reactions],
-    ['プロフィール・リスト', c.lists],
-    ['削除の依頼', c.deletions],
-    ['そのほか', c.other],
+  // 内訳は、それぞれの一覧の件数（写真のある投稿は、投稿と写真の両方に数える）。押すとその一覧が開く
+  const photoPosts = archive.events.filter((e) => e.kind === 1 && groupOf(e, state.blossomServers) === 'pictures').length
+  const rows: [string, number, string][] = [
+    ['投稿', c.notes + photoPosts, '#/notes'],
+    ['写真', c.pictures, '#/photos'],
+    ['リアクション・リポスト', c.reactions, '#/events/reactions'],
+    ['プロフィール・リスト', c.lists, '#/events/lists'],
+    ['削除の依頼', c.deletions, '#/events/deletions'],
+    ['そのほか', c.other, '#/events/other'],
   ]
+  const breakdown = rows.some(([, v]) => v)
+    ? h(
+        'ul',
+        { class: 'group link-list', 'aria-label': '内訳' },
+        rows
+          .filter(([, v]) => v)
+          .map(([k, v, href]) =>
+            h(
+              'li',
+              {},
+              h('a', { class: 'link-row', href }, h('span', { class: 'link-label' }, k), h('span', { class: 'link-value' }, `${n(v)}件`), icon('chevron')),
+            ),
+          ),
+      )
+    : null
   const missing = archive.asked.filter((u) => !archive.answered.includes(u))
   const summary = h(
     'div',
@@ -58,7 +76,6 @@ export function archiveScreen(rerender: () => void): HTMLElement {
       { class: 'facts' },
       h('dt', {}, '保管した件数'),
       h('dd', {}, archive.loaded ? `${n(archive.events.length)}件` : ''),
-      ...rows.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, `${n(v)}件`)]),
       archive.collectedAt ? [h('dt', {}, '最後に集めた日時'), h('dd', {}, fullTime(archive.collectedAt))] : [],
       // 「見つかった」は、自分のイベントを1件以上返したリレー。返さなかったリレーは名前を出す（つながらないか、持っていない）
       archive.asked.length ? [h('dt', {}, '見つかったリレー'), h('dd', {}, `${archive.answered.length}/${archive.asked.length}`)] : [],
@@ -103,6 +120,7 @@ export function archiveScreen(rerender: () => void): HTMLElement {
       'main',
       { class: 'editor-main' },
       summary,
+      breakdown,
       h('p', { class: 'busy-line', role: 'status', 'aria-live': 'polite' }, archive.busy?.text ?? ''),
       collectButton,
       exportButton,

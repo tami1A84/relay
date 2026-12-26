@@ -109,15 +109,19 @@ export function markLabel(e: Entry): string {
 /** NIP-09 の削除の依頼（kind:5）の中身。自分のイベントだけ、`e` と `k` を1件ずつ。 */
 export function deletionTemplate(
   me: string,
-  events: { id: string; kind: number; pubkey: string }[],
+  events: { id: string; kind: number; pubkey: string; tags?: string[][] }[],
   now = Math.floor(Date.now() / 1000),
 ) {
   const mine = events.filter((e) => e.pubkey === me && /^[0-9a-f]{64}$/.test(e.id)).slice(0, 100)
   const kinds = [...new Set(mine.map((e) => e.kind))]
+  // アドレス型（長文など）は、版が変わっても消えるよう a も付ける（NIP-09）
+  const addrs = mine
+    .filter((e) => e.kind >= 30000 && e.kind < 40000)
+    .map((e) => `${e.kind}:${me}:${e.tags?.find((t) => t[0] === 'd')?.[1] ?? ''}`)
   return {
     kind: 5,
     created_at: now,
     content: '',
-    tags: [...mine.map((e) => ['e', e.id]), ...kinds.map((k) => ['k', String(k)])],
+    tags: [...mine.map((e) => ['e', e.id]), ...[...new Set(addrs)].map((a) => ['a', a]), ...kinds.map((k) => ['k', String(k)])],
   }
 }
