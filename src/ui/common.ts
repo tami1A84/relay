@@ -8,6 +8,7 @@ import { healthOf, infoBadges, infoOf } from '../lib/health'
 import { dropPicture, keepPicture } from '../lib/pictures'
 import { state } from '../lib/store'
 import { goHome } from '../lib/nav'
+import { isDesktop } from '../lib/desk'
 
 export interface Sheet {
   dialog: HTMLDialogElement
@@ -28,7 +29,7 @@ export function openSheet(opts: { title?: string; label?: string } = {}): Sheet 
         'div',
         { class: 'sheet-head' },
         h('span', { class: 'title' }, opts.title),
-        button({ class: 'round', 'aria-label': '閉じる', onclick: close }, icon('close')),
+        button({ class: 'round', 'aria-label': '閉じる', title: '閉じる', onclick: close }, icon('close')),
       ),
     )
   }
@@ -198,6 +199,7 @@ const HOME_NOTICE_KEY = 'relay:home-notice-dismissed'
  * 閉じたら、その端末では二度と出さない。空の上なので、雲（カード）の面に載せる。
  */
 export function homeScreenNotice(): HTMLElement | null {
+  if (isDesktop()) return null // Safari の共有メニューの案内なので、パソコンでは出さない
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
   if (standalone || !window.matchMedia('(display-mode: browser)').matches) return null
   try {
