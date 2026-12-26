@@ -169,3 +169,41 @@ describe('一覧の画面', () => {
     expect([...el.querySelectorAll('button')].some((b) => b.textContent === 'すべて読み込む')).toBe(true)
   })
 })
+
+describe('検索の欄（スクロール中も使える）', () => {
+  const many = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      const e = ev(1, 1000 + i, `投稿 ${i}`)
+      state.archived.set(e.id, { event: e, relays: [] })
+    }
+  }
+
+  it('絞ると一覧の先頭へ。語を消すと、始める前の位置と描いていた行数に戻る', () => {
+    many(400)
+    const el = eventsScreen('notes', () => {})
+    document.body.append(el)
+    el.querySelector<HTMLButtonElement>('.list-tail button')!.click() // 300行まで描いた
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 5000 })
+    const input = el.querySelector<HTMLInputElement>('input[type="search"]')!
+    input.value = '投稿 12'
+    input.dispatchEvent(new Event('input'))
+    expect(to).toHaveBeenLastCalledWith(0, 0)
+    expect(el.textContent).toContain('投稿 12')
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+    input.value = ''
+    input.dispatchEvent(new Event('input'))
+    expect(to).toHaveBeenLastCalledWith(0, 5000)
+    expect(el.querySelectorAll('.notes li').length).toBe(300)
+    to.mockRestore()
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+    el.remove()
+  })
+
+  it('検索の欄は一覧の外（main の最初）に置く（CSS で上に張り付く）', () => {
+    many(5)
+    const el = eventsScreen('notes', () => {})
+    const main = el.querySelector('.events-main')!
+    expect(main.firstElementChild!.classList.contains('search-form')).toBe(true)
+  })
+})
