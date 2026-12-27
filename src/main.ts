@@ -20,6 +20,7 @@ import { sideNav } from './ui/side'
 import { startShortcuts } from './lib/shortcuts'
 import { resetArchive } from './lib/archive'
 import { clearVault } from './lib/vault'
+import { followSigner } from './ui/other-signin'
 import { signinScreen } from './ui/signin'
 
 const app = document.getElementById('app')!
@@ -212,6 +213,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 followKeyboard()
+followSigner()
 
 onDeskChange(() => render())
 startShortcuts({

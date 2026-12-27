@@ -1,9 +1,10 @@
 // 鍵はパスキーが守る（flow.signin）。方式は「メッセージ」「連絡先」「ポスト」と同じ Nosskey。
-// 秘密鍵をアプリのコードへ取り出さない。署名は NosskeyManager（または NIP-07 の拡張機能）に任せる。
+// 秘密鍵をアプリのコードへ取り出さない。署名は NosskeyManager に任せる。
 
-import { NosskeyManager, type NostrKeyInfo } from 'nosskey-sdk'
+import type { NostrKeyInfo } from 'nosskey-sdk'
 import type { Event, EventTemplate } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
+import { Keys, otherPubkey, resumeExtension } from './signer'
 
 /** 本番のドメイン（オーナーの決定、2026-12-21）。www とドメインそのもので同じパスキーを使う。 */
 export const PRODUCTION_DOMAIN = 'arelay.xyz'
@@ -47,16 +48,20 @@ export function passkeyHostAllowed(host = location.hostname): boolean {
   return PASSKEY_HOSTS.includes(host)
 }
 
-export const keys = new NosskeyManager({
-  cacheOptions: { enabled: true, timeoutMs: 60 * 1000 },
-  storageOptions: { enabled: true },
-  prfOptions: {
-    rpId: rpIdFor(location.hostname),
-    userVerification: 'required',
-    residentKey: 'required',
-    requireResidentKey: true,
+/** 鍵を使う口。隠した入り口（signer.ts）から入っているときは、拡張機能か署名アプリに頼む。kinds は、このアプリが署名する種類。 */
+export const keys = new Keys(
+  {
+    cacheOptions: { enabled: true, timeoutMs: 60 * 1000 },
+    storageOptions: { enabled: true },
+    prfOptions: {
+      rpId: rpIdFor(location.hostname),
+      userVerification: 'required',
+      residentKey: 'required',
+      requireResidentKey: true,
+    },
   },
-})
+  { name: 'リレー', kinds: [0, 5, 10002, 10007, 10050, 24242] },
+)
 
 /**
  * 起動時の確認は getClientCapabilities()。isPrfSupported() は使わない。
@@ -79,49 +84,25 @@ export async function passkeysUsable(): Promise<boolean> {
   }
 }
 
-// ── NIP-07（拡張機能） ──
-// 新しくは入れない（オーナーの依頼、2026-12-26。サインインの方法は9つのアプリで同じにする）。
-// 前に拡張機能で入った人が締め出されないように、その人がサインアウトするまでの署名だけを残す。
-
-interface Nip07 {
-  getPublicKey(): Promise<string>
-  signEvent(e: EventTemplate): Promise<Event>
+// 前に拡張機能で入った人（2026-12-26 まで）は、そのまま使えるように、いまの置き場所へ移す
+try {
+  const old = JSON.parse(localStorage.getItem('relay:signer') ?? 'null') as { method?: unknown; pubkey?: unknown } | null
+  if (old?.method === 'nip07' && !otherPubkey()) resumeExtension(old.pubkey)
+  localStorage.removeItem('relay:signer')
+} catch {
+  /* 壊れた値は無視 */
 }
 
-const METHOD_KEY = 'relay:signer'
-
-function nip07(): Nip07 | null {
-  const n = (globalThis as { nostr?: Nip07 }).nostr
-  return n && typeof n.getPublicKey === 'function' && typeof n.signEvent === 'function' ? n : null
-}
-
-/** いまの鍵の公開鍵。パスキーか拡張機能。 */
+/** いまの鍵の公開鍵。 */
 export function currentPubkey(): string | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(METHOD_KEY) ?? 'null') as { method: string; pubkey: string } | null
-    if (saved?.method === 'nip07' && /^[0-9a-f]{64}$/.test(saved.pubkey)) return saved.pubkey
-  } catch {
-    /* 壊れた値は無視 */
-  }
-  return keys.getCurrentKeyInfo()?.pubkey ?? null
+  return otherPubkey() ?? keys.getCurrentKeyInfo()?.pubkey ?? null
 }
 
-function usingExtension(): boolean {
-  return localStorage.getItem(METHOD_KEY)?.includes('"nip07"') ?? false
-}
-
-/** 署名（Face IDで確認、または拡張機能）。作者が自分の鍵と違えば受け取らない。 */
+/** 署名（Face IDで確認）。作者が自分の鍵と違えば受け取らない。 */
 export async function sign(template: EventTemplate): Promise<Event> {
   const me = currentPubkey()
   if (!me) throw new Error('no key')
-  let signed: Event
-  if (usingExtension()) {
-    const n = nip07()
-    if (!n) throw new Error('no extension')
-    signed = await n.signEvent(template)
-  } else {
-    signed = (await keys.signEvent({ ...template, pubkey: me })) as Event
-  }
+  const signed = (await keys.signEvent({ ...template, pubkey: me })) as Event
   if (signed.pubkey !== me || !verifyEvent(signed)) throw new Error('bad signature')
   return signed
 }
@@ -213,12 +194,10 @@ export function isKeyInfo(v: unknown): v is NostrKeyInfo {
 }
 
 export function backupCurrent(): NostrKeyInfo | null {
-  // 拡張機能で入っている人の鍵は、ここにはない（端末に残った別の鍵を渡さない）
-  return usingExtension() ? null : keys.backupKeyInfo()
+  return keys.backupKeyInfo()
 }
 
 /** サインアウト：clearCurrentKeyInfo()。clearStoredKeyInfo() は使わない。 */
 export function signOut() {
-  localStorage.removeItem(METHOD_KEY)
   keys.clearCurrentKeyInfo()
 }
