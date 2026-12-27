@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { backupCurrent, currentPubkey, PASSKEY_HOSTS, passkeyHostAllowed, passkeysUsable, rpIdFor, sign, signOut } from '../src/lib/keys'
+import { PASSKEY_HOSTS, passkeyHostAllowed, passkeysUsable, rpIdFor } from '../src/lib/keys'
 
 describe('パスキーの場所', () => {
   it('本番は www からもドメインそのものからも rpId を arelay.xyz にそろえる', () => {
@@ -50,19 +50,20 @@ describe('パスキーが使えるかの確認', () => {
   })
 })
 
-describe('前に拡張機能で入った人（新しくは入れない）', () => {
+describe('前に拡張機能で入った人（2026-12-26 まで）', () => {
   afterEach(() => localStorage.clear())
   const pubkey = 'a'.repeat(64)
 
-  it('開いたままの人は、サインアウトするまで入ったまま。鍵のバックアップは出さない', () => {
+  it('いまの置き場所へ移して、サインアウトするまで入ったまま。鍵のバックアップは出さない', async () => {
     localStorage.setItem('relay:signer', JSON.stringify({ method: 'nip07', pubkey }))
-    expect(currentPubkey()).toBe(pubkey)
-    expect(backupCurrent()).toBeNull()
-    signOut()
-    expect(currentPubkey()).toBeNull()
-  })
-  it('拡張機能がなくなっていたら、ほかの鍵で署名せずに止める', async () => {
-    localStorage.setItem('relay:signer', JSON.stringify({ method: 'nip07', pubkey }))
-    await expect(sign({ kind: 1, content: '', tags: [], created_at: 0 })).rejects.toThrow('no extension')
+    vi.resetModules()
+    const app = await import('../src/lib/keys')
+    expect(app.currentPubkey()).toBe(pubkey)
+    expect(app.backupCurrent()).toBeNull()
+    expect(localStorage.getItem('relay:signer')).toBeNull()
+    // 拡張機能がなくなっていたら、ほかの鍵で署名せずに止める
+    await expect(app.sign({ kind: 1, content: '', tags: [], created_at: 0 })).rejects.toMatchObject({ name: 'AbortError' })
+    app.signOut()
+    expect(app.currentPubkey()).toBeNull()
   })
 })
