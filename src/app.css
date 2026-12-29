@@ -816,7 +816,37 @@ textarea.field {
   -webkit-appearance: none;
   appearance: none;
 }
-.search-form.busy .icon {
+/* 右端のマイク（iPhone だけ。src/lib/dictate.ts）。聞いているあいだは、円を塗る */
+.mic {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  margin-right: calc(var(--gap-xs) - var(--gap-md));
+  color: var(--label-secondary);
+}
+
+.mic::before {
+  content: '';
+  position: absolute;
+  inset: var(--gap-xs);
+  border-radius: var(--radius-control);
+}
+
+.mic > * {
+  position: relative;
+}
+
+.mic[aria-pressed='true'] {
+  color: var(--label-on-tint);
+}
+
+.mic[aria-pressed='true']::before {
+  background: var(--tint);
+}
+.search-form.busy > .icon {
   animation: pulse var(--dur-pulse) var(--ease) infinite alternate;
 }
 .notes li[hidden] {

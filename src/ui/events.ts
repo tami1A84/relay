@@ -7,6 +7,7 @@ import { archive, collect, listsComplete, loadArchive } from '../lib/archive'
 import { groupOf } from '../lib/backup'
 import { blossomUrls, cleanBody, eventPreview, fullTime, kindName, matchesQuery, relayLabel, textWithoutImages, timeLabel } from '../lib/format'
 import { tip } from '../lib/desk'
+import { canDictate, dictate } from '../lib/dictate'
 import { icon } from '../lib/icons'
 import type { Found } from '../lib/relays'
 import { entriesOf, eventsOf, loadEvents, notes, photos, requestBlobDeletion, requestDeletion, searchNotes, state } from '../lib/store'
@@ -92,7 +93,9 @@ function searchForm(which: ListScreen, onQuery: () => void, rerender: () => void
     if (!(e as InputEvent).isComposing) filter()
   })
   input.addEventListener('compositionend', filter)
-  const form = h('form', { class: 'search-form group', role: 'search' }, icon('search'), input)
+  const mic = canDictate() ? button({ class: 'mic' }, icon('mic')) : null
+  if (mic) dictate(input, mic, `search-${which}`)
+  const form = h('form', { class: 'search-form group', role: 'search' }, icon('search'), input, mic)
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     filter()
