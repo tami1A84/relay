@@ -37,4 +37,4 @@ npm run build    # dist/ に書き出し
 - `src/lib/keys.ts` — Nosskey（パスキー）。秘密鍵をアプリのコードへ取り出さない。
 - `src/lib/signer.ts` — 隠した入り口（Nostr Login と NIP-07 の拡張機能）。署名・暗号化・復号を、そちらに頼む。
 - `src/ui/` — ホーム、リレーとリストの編集、プロフィールの編集、写真と投稿、初回の画面。
-- `public/icons/` — `.ghost/materials/app-icon-square.jpg`・`app-icon-maskable.jpg` から `python3 scripts/build-icons.py` で書き出したアイコン（`art-*.png` はアプリの中で見せる元の絵）。
+- `public/icons/` — `.ghost/materials/app-icon-square.jpg`・`app-icon-maskable.jpg` から `python3 scripts/build-icons.py` で書き出したアイコン（`art-*` はアプリの中で見せる元の絵）。
