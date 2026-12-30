@@ -7,6 +7,7 @@ import { h, replaceChildren } from './lib/dom'
 import { check, onHealth } from './lib/health'
 import { followKeyboard } from './lib/keyboard'
 import { currentPubkey, signOut } from './lib/keys'
+import { watchOtherTabs } from './lib/other-tab'
 import { listMeta, RELAY_SCREEN, type ListKind } from './lib/lists'
 import { nav, noteRoute, scrollFor } from './lib/nav'
 import { allListedRelays, forget, loadEvents, refreshLists, start, state, subscribe } from './lib/store'
@@ -214,6 +215,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 followKeyboard()
 followSigner()
+watchOtherTabs(currentPubkey)
 
 onDeskChange(() => render())
 startShortcuts({
